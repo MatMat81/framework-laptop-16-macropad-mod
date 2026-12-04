@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release anlegen mit diesem Tag (z. B. v1.4.0), leer = nur bauen'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -113,7 +118,7 @@ jobs:
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
     needs: [tool, firmware]
     runs-on: ubuntu-latest
     permissions:
@@ -123,12 +128,23 @@ jobs:
         with:
           path: artifacts
       - name: Dateien vorbereiten
+        env:
+          TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           mkdir -p upload
-          (cd artifacts && zip -r ../upload/MacropadTool_${GITHUB_REF_NAME}.zip MacropadTool)
+          (cd artifacts && zip -r ../upload/MacropadTool_${TAG}.zip MacropadTool)
           cp artifacts/firmware/*.uf2 upload/
           (cd upload && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ inputs.release_tag || github.ref_name }}
           files: upload/*
           generate_release_notes: true
+          body: |
+            **Deutsch:** `MacropadTool_*.zip` entpacken und `MacropadTool.exe` starten. `framework_macropad_mat.uf2` ist die Firmware fürs Macropad. Anleitung, Rückweg zur Original-Firmware und Haftungsausschluss im [README](https://github.com/${{ github.repository }}#readme).
+
+            **English:** Extract `MacropadTool_*.zip` and run `MacropadTool.exe`. `framework_macropad_mat.uf2` is the macropad firmware. Instructions, how to restore the original firmware and disclaimer in the [README](https://github.com/${{ github.repository }}/blob/main/README.en.md).
+
+            Gebaut von GitHub Actions / built by GitHub Actions (Aut2Exe x64, no UPX; QMK Framework v0.3.1). Prüfsummen / checksums: `SHA256SUMS.txt`.
