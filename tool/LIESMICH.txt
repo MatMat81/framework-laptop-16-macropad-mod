@@ -24,6 +24,11 @@ Tray-Menü (Rechtsklick auf das Symbol)
 - Einstellungen exportieren / importieren : als .ini-Datei.
   Beim Import wird die alte Datei als MacropadTool.ini.bak gesichert.
 - Mit Windows starten       : legt eine Verknüpfung im Autostart an.
+- Pad-Licht aus bei Standby / Bildschirm aus : schaltet das Pad-Licht aus,
+                               sobald Windows schläft oder der Bildschirm
+                               ausgeht, und danach wieder an (braucht die
+                               Firmware ab 05.12.2026). Ein Tastendruck am Pad
+                               macht das Licht ebenfalls wieder an.
 - Sprache / Language        : Deutsch, English, Español, Italiano, Français
                                (auch unten im Einstellungsfenster; das Tool
                                startet dafür kurz neu).

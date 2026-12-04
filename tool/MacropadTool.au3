@@ -1,7 +1,7 @@
 ﻿#NoTrayIcon
 #Region ;**** Compiler-Optionen ****
 #AutoIt3Wrapper_Res_Description=MacropadTool - Programme und Fenster-Szenen per Framework Macropad
-#AutoIt3Wrapper_Res_Fileversion=1.4.0.0
+#AutoIt3Wrapper_Res_Fileversion=1.5.0.0
 #AutoIt3Wrapper_UseX64=y
 #AutoIt3Wrapper_Icon=MacropadTool.ico
 #EndRegion
@@ -12,8 +12,8 @@
 #pragma compile(UPX, false)
 #pragma compile(FileDescription, MacropadTool - Programme und Fenster-Szenen per Framework Macropad)
 #pragma compile(ProductName, MacropadTool)
-#pragma compile(ProductVersion, 1.4.0)
-#pragma compile(FileVersion, 1.4.0.0)
+#pragma compile(ProductVersion, 1.5.0)
+#pragma compile(FileVersion, 1.5.0.0)
 #pragma compile(LegalCopyright, Copyright 2026 MatMat81 - MIT License)
 
 ; SPDX-License-Identifier: MIT
@@ -65,7 +65,7 @@ If Not @AutoItX64 And Not @Compiled And @OSArch = "X64" Then
 EndIf
 
 ; Sprache der Oberfläche (de, en, es, it, fr)
-Global Const $g_sVersion = "1.4.0"
+Global Const $g_sVersion = "1.5.0"
 Global Const $g_aLangCodes[5] = ["en", "de", "es", "it", "fr"]
 Global Const $g_aLangNames[5] = ["English", "Deutsch", "Español", "Italiano", "Français"]
 Global $g_sLang = "de", $g_oTr = 0
@@ -164,6 +164,19 @@ EndIf
 Global $g_hMsgGui = GUICreate("MacropadTool_Msg")
 GUIRegisterMsg($WM_HOTKEY_MSG, "_WM_HOTKEY")
 
+; Standby / Bildschirm aus: Pad-Licht ausschalten (Firmware-Befehl F6)
+Global $g_bSleepOff = (IniRead($g_sIni, "Allgemein", "LichtAusImStandby", "1") = "1")
+Global $g_iPadWakeTry = 0, $g_hPadWake = 0  ; nach dem Aufwachen: Licht wieder an (mit Wiederholungen)
+Global $g_bPadAsleep = False
+GUIRegisterMsg(0x0218, "_WM_POWERBROADCAST")
+; GUID_CONSOLE_DISPLAY_STATE {6FE69556-704A-47A0-8F24-C28D936FDA47}
+Global $g_tDispGuid = DllStructCreate("dword a;word b;word c;byte d[8]")
+DllStructSetData($g_tDispGuid, "a", 0x6FE69556)
+DllStructSetData($g_tDispGuid, "b", 0x704A)
+DllStructSetData($g_tDispGuid, "c", 0x47A0)
+DllStructSetData($g_tDispGuid, "d", Binary("0x8F24C28D936FDA47"))
+DllCall("user32.dll", "handle", "RegisterPowerSettingNotification", "handle", $g_hMsgGui, "struct*", $g_tDispGuid, "dword", 0)
+
 ; ---------------------------------------------------------------------------
 ;  Tray-Menü
 ; ---------------------------------------------------------------------------
@@ -181,6 +194,9 @@ TrayItemSetOnEvent(-1, "_Import")
 TrayCreateItem("")
 Global $g_idTrayAutostart = TrayCreateItem(_T("Mit Windows starten"))
 TrayItemSetOnEvent(-1, "_TrayAutostart")
+Global $g_idTraySleep = TrayCreateItem(_T("Pad-Licht aus bei Standby / Bildschirm aus"))
+TrayItemSetOnEvent(-1, "_TraySleepToggle")
+If $g_bSleepOff Then TrayItemSetState(-1, $TRAY_CHECKED)
 TrayCreateItem("")
 Global $g_idTrayLang = TrayCreateMenu(_T("Sprache") & " / Language")
 Global $g_aTrayLang[5]
@@ -210,6 +226,7 @@ _Log("Bereit, Hotkeys angemeldet" & _IIf($g_sFailed <> "", ", belegt: " & $g_sFa
 ; ---------------------------------------------------------------------------
 While 1
     _ProcessQueue()
+    _PowerWork()
     If $g_bMoveAll Then
         $g_bMoveAll = False
         _MoveAllToPrimary()
@@ -736,6 +753,62 @@ Func _AutostartLink()
     Return @StartupDir & "\MacropadTool.lnk"
 EndFunc
 
+; ---- Standby / Bildschirm aus --------------------------------------------------
+Func _WM_POWERBROADCAST($hWnd, $iMsg, $wParam, $lParam)
+    Switch Int($wParam)
+        Case 0x4 ; PBT_APMSUSPEND: PC geht in den Ruhezustand
+            _Log("Windows: Ruhezustand")
+            _PadSleep(True)
+        Case 0x7, 0x12 ; PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC
+            _Log("Windows: aufgewacht")
+            _PadWakeLater()
+        Case 0x8013 ; PBT_POWERSETTINGCHANGE: Bildschirm an/aus (auch Modern Standby)
+            Local $t = DllStructCreate("dword a;word b;word c;byte d[8];dword len;dword val", $lParam)
+            If DllStructGetData($t, "a") = 0x6FE69556 Then
+                Local $iVal = DllStructGetData($t, "val") ; 0 = aus, 1 = an, 2 = gedimmt
+                _Log("Windows: Bildschirm " & $iVal)
+                If $iVal = 0 Then
+                    _PadSleep(True)
+                ElseIf $iVal = 1 Then
+                    _PadWakeLater()
+                EndIf
+            EndIf
+    EndSwitch
+    Return 1 ; TRUE
+EndFunc
+
+Func _PadSleep($bSleep)
+    If Not $g_bSleepOff Or Not $g_bHidEnabled Then Return
+    $g_iPadWakeTry = 0
+    If _HidSend(0xF6, 1) Then $g_bPadAsleep = True
+EndFunc
+
+; nach dem Aufwachen ist das Pad evtl. noch nicht wieder da: einige Male versuchen
+Func _PadWakeLater()
+    If Not $g_bPadAsleep Then Return
+    $g_iPadWakeTry = 15
+    $g_hPadWake = 0
+EndFunc
+
+Func _PowerWork()
+    If $g_iPadWakeTry <= 0 Then Return
+    If $g_hPadWake <> 0 And TimerDiff($g_hPadWake) < 1000 Then Return
+    $g_hPadWake = TimerInit()
+    $g_iPadWakeTry -= 1
+    $g_hHidRetry = 0 ; sofort neu suchen
+    If _HidSend(0xF6, 0) Then
+        $g_bPadAsleep = False
+        $g_iPadWakeTry = 0
+        _Log("Pad-Licht wieder an")
+    EndIf
+EndFunc
+
+Func _TraySleepToggle()
+    $g_bSleepOff = Not $g_bSleepOff
+    IniWrite($g_sIni, "Allgemein", "LichtAusImStandby", _IIf($g_bSleepOff, "1", "0"))
+    TrayItemSetState($g_idTraySleep, _IIf($g_bSleepOff, $TRAY_CHECKED, $TRAY_UNCHECKED))
+EndFunc
+
 Func _TrayAutostart()
     Local $sLnk = _AutostartLink()
     If FileExists($sLnk) Then
@@ -1024,13 +1097,14 @@ EndFunc
 
 ; Übersetzungstabelle: Deutsch (Original) | English | Español | Italiano | Français
 Func _LangTable()
-    Local $a[123][5], $i = 0
+    Local $a[124][5], $i = 0
     _LT($a, $i, "MacropadTool läuft bereits (siehe Infobereich der Taskleiste).", "MacropadTool is already running (see the taskbar notification area).", "MacropadTool ya se está ejecutando (ver el área de notificación).", "MacropadTool è già in esecuzione (vedi l'area di notifica).", "MacropadTool est déjà lancé (voir la zone de notification).")
     _LT($a, $i, "Tastenüberwachung aktiv", "Key monitoring active", "Supervisión de teclas activa", "Monitoraggio tasti attivo", "Surveillance des touches active")
     _LT($a, $i, "Einstellungen ...", "Settings ...", "Ajustes ...", "Impostazioni ...", "Paramètres ...")
     _LT($a, $i, "Alle Fenster auf Hauptbildschirm", "All windows to main screen", "Todas las ventanas a la pantalla principal", "Tutte le finestre sullo schermo principale", "Toutes les fenêtres sur l'écran principal")
     _LT($a, $i, "Einstellungen exportieren ...", "Export settings ...", "Exportar ajustes ...", "Esporta impostazioni ...", "Exporter les paramètres ...")
     _LT($a, $i, "Einstellungen importieren ...", "Import settings ...", "Importar ajustes ...", "Importa impostazioni ...", "Importer les paramètres ...")
+    _LT($a, $i, "Pad-Licht aus bei Standby / Bildschirm aus", "Pad light off on standby / screen off", "Luz del pad apagada en reposo / pantalla apagada", "Luce del pad spenta in standby / schermo spento", "Lumière du pad éteinte en veille / écran éteint")
     _LT($a, $i, "Mit Windows starten", "Start with Windows", "Iniciar con Windows", "Avvia con Windows", "Démarrer avec Windows")
     _LT($a, $i, "Beenden", "Exit", "Salir", "Esci", "Quitter")
     _LT($a, $i, "Die Verbindung zum Pad hat beim letzten Mal einen Absturz verursacht und ist jetzt aus.", "The connection to the pad caused a crash last time and is now switched off.", "La conexión con el pad provocó un fallo la última vez y ahora está desactivada.", "La connessione al pad ha causato un arresto l'ultima volta ed è ora disattivata.", "La connexion au pad a provoqué un plantage la dernière fois et est maintenant désactivée.")
@@ -1325,6 +1399,7 @@ EndFunc
 
 Func _IdleWork()
     _ProcessQueue()
+    _PowerWork()
     If $g_bMoveAll Then
         $g_bMoveAll = False
         _MoveAllToPrimary()

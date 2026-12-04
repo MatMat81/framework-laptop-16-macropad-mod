@@ -168,6 +168,28 @@ static void wake_light(void) {
     }
 }
 
+// PC schlaeft / Bildschirm aus (vom MacropadTool gemeldet, Befehl F6):
+// Licht aus, ohne die gespeicherte Einstellung zu aendern.
+static bool host_sleep = false;
+static bool host_sleep_restore = false;
+
+static void host_sleep_set(bool sleep) {
+    if (sleep && !host_sleep) {
+        host_sleep_restore = lights_logically_on();
+        temp_lit = false;
+        rgb_matrix_disable_noeeprom();
+        host_sleep = true;
+    } else if (!sleep && host_sleep) {
+        host_sleep = false;
+        if (host_sleep_restore) rgb_matrix_enable_noeeprom();
+    }
+}
+
+// Aufwachen nach USB-Standby: Licht wie vorher
+void suspend_wakeup_init_user(void) {
+    host_sleep_set(false);
+}
+
 static void dim_set(uint8_t val, bool save) {
     if (save) {
         rgb_matrix_sethsv(rgb_matrix_get_hue(), rgb_matrix_get_sat(), val);
@@ -217,6 +239,10 @@ void matrix_scan_user(void) {
 bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
     keypos_t k = record->event.key;
     bool pressed = record->event.pressed;
+
+    if (pressed && host_sleep) {
+        host_sleep_set(false); // Tastendruck am Pad: Licht wieder wie vorher
+    }
 
     if (keycode == BOOT_ARM) {
         if (pressed) {
@@ -343,9 +369,10 @@ static void user_colors_load(void) {
 //   F3 l k m r g b  Farbe einer Taste setzen (m = Modus, s.o.), noch nicht gespeichert
 //   F4            Farben dauerhaft speichern
 //   F5 l m r g b  alle 20 Tasten einer Ebene auf einmal setzen
+//   F6 s          s=1: PC schlaeft/Bildschirm aus -> Licht aus, s=0: wieder wie vorher
 #define PREVIEW_MS 5000
 bool raw_hid_receive_mp(uint8_t *data, uint8_t length) {
-    if (length < 8 || data[0] < 0xF0 || data[0] > 0xF5) {
+    if (length < 8 || data[0] < 0xF0 || data[0] > 0xF6) {
         return false; // nicht unser Befehl: Framework kuemmert sich
     }
     user_colors_load();
@@ -378,6 +405,9 @@ bool raw_hid_receive_mp(uint8_t *data, uint8_t length) {
             break;
         case 0xF4:
             eeconfig_update_user_datablock(&user_colors);
+            break;
+        case 0xF6:
+            host_sleep_set(data[1] != 0);
             break;
         case 0xF5:
             if (data[1] <= L_WIN && data[2] <= 2) {
