@@ -91,12 +91,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
           python -m pip install --upgrade pip
+          python -m pip install qmk
           python -m pip install -r qmk/requirements.txt
+          qmk --version
 
       - name: Kompilieren
         run: |
           cp -r repo/firmware/keymaps/mat repo/firmware/keymaps/mat_standard qmk/keyboards/framework/macropad/keymaps/
           cd qmk
+          export QMK_HOME=$PWD
           make framework/macropad:mat framework/macropad:mat_standard
           mkdir -p ../out
           cp framework_macropad_mat.uf2 framework_macropad_mat_standard.uf2 ../out/
