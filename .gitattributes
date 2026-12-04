@@ -1,0 +1,5 @@
+*.au3 text eol=crlf
+*.txt text eol=crlf
+*.uf2 binary
+*.dll binary
+*.ico binary

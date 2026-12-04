@@ -1,0 +1,497 @@
+// Copyright 2022 Framework Computer
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Framework Laptop 16 RGB Macropad - 4 Ebenen mit eigenen Farben
+// (im Stil von Roland Hubers "Modified Macro Pad").
+//
+// Oberste Reihe auf JEDER Ebene: Ebene 0 | Ebene 1 | Ebene 2 | Ebene 3
+// Die Taste der aktiven Ebene leuchtet weiss, die anderen in der Farbe
+// ihrer Ebene. Alle übrigen Tasten leuchten in der Farbe der aktiven Ebene.
+//
+//   Ebene 0  lila    Ebene 1  grün    Ebene 2  blau    Ebene 3  orange
+//   Alle Tasten senden F13-F24 (+Strg/Alt/Shift), Belegung in PowerToys.
+//
+// HELLIGKEIT:
+//   Die weiss leuchtende Taste der aktiven Ebene (oberste Reihe) lange
+//   gedrueckt halten (ab 0,8 Sekunden). Geht auch direkt beim Ebenenwechsel. Die Helligkeit faehrt dann langsam
+//   herunter bis fast aus und wieder hoch, immer im Wechsel. Beim Loslassen
+//   wird die aktuelle Helligkeit uebernommen und dauerhaft gespeichert.
+//   Wird die Taste laenger als 1 Minute gehalten (z.B. etwas liegt drauf),
+//   bricht die Rampe ab und die alte Helligkeit bleibt.
+//   DOPPELKLICK auf dieselbe Taste schaltet die Beleuchtung aus bzw. wieder an.
+//   Bei ausgeschaltetem Licht leuchtet das Pad nach jedem Druck auf eine
+//   Ebenen-Taste 10 Sekunden lang auf.
+//
+// FLASH-MODUS (Sicherung gegen versehentliches Auslösen):
+//   1. Auf Ebene 3 die rote Taste unten rechts (BOOT) drücken.
+//      Das ganze Pad blinkt rot, nur oben links und unten links leuchten weiss.
+//   2. Innerhalb von 30 Sekunden diese beiden weissen Tasten
+//      (oben links + unten links) gleichzeitig drücken -> Flash-Modus.
+//   Jede andere Taste oder 30 Sekunden warten bricht ab, ohne dass
+//   ein Tastendruck an den PC geht.
+
+#include QMK_KEYBOARD_H
+#include "factory.h"
+
+enum my_keycodes {
+    BOOT_ARM = SAFE_RANGE, // schaltet den Flash-Modus nur "scharf"
+};
+
+enum my_layers {
+    L_NUM = 0,
+    L_NAV,
+    L_DOC,
+    L_WIN,
+    L_FACTORY, // wird nur vom Framework-Werkstest benutzt
+};
+
+
+const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
+    // Alle Tasten (ausser oberste Reihe) senden F13-F24 mit je nach Ebene
+    // anderen Zusatztasten. Was sie tun, legst du in Windows fest
+    // (PowerToys Keyboard Manager). Pro Ebene:
+    //   Reihe 2-4 (12 Tasten): F13..F24 mit Zusatz A
+    //   Reihe 5-6 ( 8 Tasten): F13..F20 mit Zusatz B
+    //   Ebene 0: A = Shift          B = Strg+Shift
+    //   Ebene 1: A = Strg           B = keine (nur F13-F20)
+    //   Ebene 2: A = Alt            B = Alt+Shift
+    //   Ebene 3: A = Strg+Alt       B = Strg+Alt+Shift  (letzte Taste = BOOT)
+    /* Ebene 0 */
+    [L_NUM] = LAYOUT(
+        TO(L_NUM), TO(L_NAV), TO(L_DOC), TO(L_WIN),
+        S(KC_F13), S(KC_F14), S(KC_F15), S(KC_F16),
+        S(KC_F17), S(KC_F18), S(KC_F19), S(KC_F20),
+        S(KC_F21), S(KC_F22), S(KC_F23), S(KC_F24),
+        C(S(KC_F13)), C(S(KC_F14)), C(S(KC_F15)), C(S(KC_F16)),
+        C(S(KC_F17)), C(S(KC_F18)), C(S(KC_F19)), C(S(KC_F20))
+    ),
+    /* Ebene 1 */
+    [L_NAV] = LAYOUT(
+        TO(L_NUM), TO(L_NAV), TO(L_DOC), TO(L_WIN),
+        C(KC_F13), C(KC_F14), C(KC_F15), C(KC_F16),
+        C(KC_F17), C(KC_F18), C(KC_F19), C(KC_F20),
+        C(KC_F21), C(KC_F22), C(KC_F23), C(KC_F24),
+        KC_F13, KC_F14, KC_F15, KC_F16,
+        KC_F17, KC_F18, KC_F19, KC_F20
+    ),
+    /* Ebene 2 */
+    [L_DOC] = LAYOUT(
+        TO(L_NUM), TO(L_NAV), TO(L_DOC), TO(L_WIN),
+        A(KC_F13), A(KC_F14), A(KC_F15), A(KC_F16),
+        A(KC_F17), A(KC_F18), A(KC_F19), A(KC_F20),
+        A(KC_F21), A(KC_F22), A(KC_F23), A(KC_F24),
+        A(S(KC_F13)), A(S(KC_F14)), A(S(KC_F15)), A(S(KC_F16)),
+        A(S(KC_F17)), A(S(KC_F18)), A(S(KC_F19)), A(S(KC_F20))
+    ),
+    /* Ebene 3 */
+    [L_WIN] = LAYOUT(
+        TO(L_NUM), TO(L_NAV), TO(L_DOC), TO(L_WIN),
+        C(A(KC_F13)), C(A(KC_F14)), C(A(KC_F15)), C(A(KC_F16)),
+        C(A(KC_F17)), C(A(KC_F18)), C(A(KC_F19)), C(A(KC_F20)),
+        C(A(KC_F21)), C(A(KC_F22)), C(A(KC_F23)), C(A(KC_F24)),
+        C(A(S(KC_F13))), C(A(S(KC_F14))), C(A(S(KC_F15))), C(A(S(KC_F16))),
+        C(A(S(KC_F17))), C(A(S(KC_F18))), C(A(S(KC_F19))), BOOT_ARM
+    ),
+    /* Werkstest von Framework (A bis X), nicht über Tasten erreichbar */
+    [L_FACTORY] = LAYOUT(
+        KC_A,    KC_B,    KC_C,    KC_D,
+        KC_E,    KC_F,    KC_G,    KC_H,
+        KC_I,    KC_J,    KC_K,    KC_L,
+        KC_M,    KC_N,    KC_O,    KC_P,
+        KC_Q,    KC_R,    KC_S,    KC_T,
+        KC_U,    KC_V,    KC_W,    KC_X
+    ),
+};
+
+// Farbe pro Ebene (R, G, B). Hier kannst du die Farben ändern.
+static const uint8_t layer_colors[4][3] = {
+    [L_NUM] = {150,   0, 255}, // lila
+    [L_NAV] = {  0, 255,  60}, // grün
+    [L_DOC] = {  0, 110, 255}, // blau
+    [L_WIN] = {255, 120,   0}, // orange
+};
+
+// ---- Flash-Modus: BOOT druecken, dann binnen 30 s bestaetigen ----
+// Bestaetigungs-Tasten laut keyboards/framework/macropad/macropad.h:
+//   oben links  = H1  -> Zeile 2, Spalte 1
+//   unten links = K99 -> Zeile 1, Spalte 0
+#define BOOT_CONFIRM_MS 30000
+static bool     boot_armed = false;
+static uint16_t boot_timer = 0;
+static bool     confirm_top = false;
+static bool     confirm_bottom = false;
+
+static bool is_confirm_top(keypos_t k)    { return k.row == 2 && k.col == 1; }
+static bool is_confirm_bottom(keypos_t k) { return k.row == 1 && k.col == 0; }
+
+static bool boot_led_forced = false; // Licht war aus und wurde fuers Blinken angemacht
+
+static void boot_disarm(void) {
+    boot_armed = confirm_top = confirm_bottom = false;
+    if (boot_led_forced) {
+        rgb_matrix_disable_noeeprom();
+        boot_led_forced = false;
+    }
+}
+
+// ---- Helligkeit per Langdruck ----
+#define DIM_HOLD_MS    800    // ab wann Langdruck
+#define DIM_TIMEOUT_MS 60000  // Sicherung: nach 1 Minute abbrechen
+#define DIM_MIN        8      // dunkelste Stufe (nicht ganz aus)
+#define DIM_SPEED_MS   12     // ms pro Helligkeitsstufe (~3 s von hell bis dunkel)
+static bool     dim_holding = false;  // aktive Ebenen-Taste gedrueckt
+static bool     dim_ramping = false;  // Rampe laeuft
+static bool     dim_aborted = false;  // Timeout erreicht
+static uint16_t dim_timer   = 0;
+static uint8_t  dim_start_val = 0;
+// Doppelklick = Licht aus/an
+#define TAP_MAX_MS     350    // so kurz muss ein "Klick" sein
+#define DOUBLE_TAP_MS  500    // max. Abstand zwischen den beiden Klicks
+static bool     tap_count_pending = false;
+static uint16_t last_tap_time = 0;
+static uint8_t  last_tap_target = 0;
+static bool     swallow_release = false;
+// Licht aus: Ebenen-Taste laesst das Pad 10 s aufleuchten
+#define WAKE_LIGHT_MS  10000
+static bool     temp_lit = false;
+static uint16_t temp_timer = 0;
+
+static bool lights_logically_on(void) {
+    return rgb_matrix_is_enabled() && !temp_lit;
+}
+
+static void wake_light(void) {
+    if (!rgb_matrix_is_enabled() || temp_lit) {
+        if (!rgb_matrix_is_enabled()) rgb_matrix_enable_noeeprom();
+        temp_lit = true;
+        temp_timer = timer_read();
+    }
+}
+
+static void dim_set(uint8_t val, bool save) {
+    if (save) {
+        rgb_matrix_sethsv(rgb_matrix_get_hue(), rgb_matrix_get_sat(), val);
+    } else {
+        rgb_matrix_sethsv_noeeprom(rgb_matrix_get_hue(), rgb_matrix_get_sat(), val);
+    }
+}
+
+static void dim_scan(void) {
+    if (!dim_holding || dim_aborted) {
+        return;
+    }
+    uint16_t elapsed = timer_elapsed(dim_timer);
+    if (elapsed >= DIM_TIMEOUT_MS) {
+        dim_aborted = true;
+        if (dim_ramping) {
+            dim_set(dim_start_val, false); // alte Helligkeit zurueck
+        }
+        dim_ramping = false;
+        return;
+    }
+    if (elapsed < DIM_HOLD_MS) {
+        return;
+    }
+    dim_ramping = true;
+    // Dreieck: von der aktuellen Helligkeit erst runter bis DIM_MIN,
+    // dann hoch bis 255, dann wieder runter ...
+    uint16_t range = 255 - DIM_MIN;
+    uint32_t pos = (uint32_t)(elapsed - DIM_HOLD_MS) / DIM_SPEED_MS + (255 - dim_start_val);
+    uint16_t x = pos % (2 * range);
+    uint8_t val = (x < range) ? (255 - x) : (DIM_MIN + (x - range));
+    dim_set(val, false);
+}
+
+void matrix_scan_user(void) {
+    dim_scan();
+    if (temp_lit && !boot_armed && timer_elapsed(temp_timer) >= WAKE_LIGHT_MS) {
+        temp_lit = false;
+        rgb_matrix_disable_noeeprom(); // wieder dunkel
+    }
+    if (boot_armed && timer_elapsed(boot_timer) >= BOOT_CONFIRM_MS) {
+        boot_disarm(); // 30 Sekunden ohne Bestaetigung -> abbrechen
+    }
+}
+
+// Laeuft vor allem anderen; "false" heisst: Taste wird verschluckt.
+bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
+    keypos_t k = record->event.key;
+    bool pressed = record->event.pressed;
+
+    if (keycode == BOOT_ARM) {
+        if (pressed) {
+            boot_armed = true;
+            confirm_top = confirm_bottom = false;
+            boot_timer = timer_read();
+            if (!rgb_matrix_is_enabled()) { // Warnblinken auch bei ausgeschaltetem Licht
+                rgb_matrix_enable_noeeprom();
+                boot_led_forced = true;
+            }
+        }
+        return false;
+    }
+
+    if (!boot_armed) {
+        // Oberste Reihe (Ebenen-Tasten) komplett selbst behandeln:
+        //   Druck        -> Ebene wechseln (falls noetig), Licht kurz an
+        //   lang halten  -> Helligkeit (Rampe), Loslassen speichert
+        //   Doppelklick  -> Licht aus/an
+        if (IS_QK_TO(keycode)) {
+            uint8_t target = QK_TO_GET_LAYER(keycode);
+            if (pressed) {
+                if (tap_count_pending && target == last_tap_target &&
+                    timer_elapsed(last_tap_time) < DOUBLE_TAP_MS) {
+                    tap_count_pending = false;
+                    if (lights_logically_on()) {
+                        rgb_matrix_disable(); // Licht aus (gespeichert)
+                    } else {
+                        temp_lit = false;
+                        rgb_matrix_enable();  // Licht dauerhaft an (gespeichert)
+                    }
+                    dim_holding = false;
+                    swallow_release = true;
+                    return false;
+                }
+                wake_light();
+                if (get_highest_layer(layer_state) != target) {
+                    layer_move(target);
+                }
+                dim_holding = lights_logically_on(); // Dimmen nur bei Licht an
+                dim_ramping = dim_aborted = false;
+                dim_timer = timer_read();
+                dim_start_val = rgb_matrix_get_val();
+            } else {
+                if (swallow_release) {
+                    swallow_release = false;
+                } else if (dim_ramping && !dim_aborted) {
+                    dim_set(rgb_matrix_get_val(), true); // speichern
+                    tap_count_pending = false;
+                } else if (timer_elapsed(dim_timer) < TAP_MAX_MS) {
+                    tap_count_pending = true; // kurzes Tippen merken
+                    last_tap_target = target;
+                    last_tap_time = timer_read();
+                } else {
+                    tap_count_pending = false;
+                }
+                dim_holding = dim_ramping = dim_aborted = false;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    if (is_confirm_top(k) || is_confirm_bottom(k)) {
+        if (is_confirm_top(k)) confirm_top = pressed;
+        else                   confirm_bottom = pressed;
+        if (confirm_top && confirm_bottom) {
+            reset_keyboard(); // startet das Pad im Flash-Modus (RPI-RP2)
+        }
+        return false;
+    }
+
+    if (pressed) {
+        boot_disarm(); // falsche Taste -> abbrechen, nichts senden
+        return false;
+    }
+    return true; // Loslassen anderer Tasten normal durchlassen
+}
+
+// Helligkeit an die normale RGB-Helligkeit (Fn-Tasten/VIA) anpassen
+static uint8_t scale(uint8_t c) {
+    return (uint16_t)c * rgb_matrix_get_val() / 255;
+}
+
+// ---- Tasten-Vorschau vom PC (MacropadTool, RAW HID) ----
+// Die gewaehlte Taste blinkt weiss, das Pad zeigt dabei die Farben dieser
+// Ebene (die aktive Ebene bleibt gleich).
+// Taste 0..19 = Reihen 2-6 von links oben; Matrix-Positionen laut macropad.h.
+static const uint8_t preview_pos[20][2] = {
+    {0, 0}, {0, 4}, {1, 1}, {1, 6},
+    {0, 1}, {0, 5}, {1, 2}, {2, 5},
+    {0, 2}, {0, 6}, {1, 3}, {1, 7},
+    {0, 3}, {0, 7}, {1, 4}, {2, 6},
+    {1, 0}, {2, 7}, {1, 5}, {2, 0},
+};
+static bool     preview_active = false;
+static uint8_t  preview_layer  = 0;
+static uint8_t  preview_key    = 0;
+static uint16_t preview_ms     = 0;
+static uint16_t preview_timer  = 0;
+
+// ---- Eigene Tastenfarben (im Pad gespeichert) ----
+// pro Ebene und Taste: Modus (0 = Ebenenfarbe, 1 = eigene Farbe, 2 = aus), R, G, B
+typedef struct {
+    uint8_t key[4][20][4];
+} user_colors_t;
+_Static_assert(sizeof(user_colors_t) == EECONFIG_USER_DATA_SIZE, "EECONFIG_USER_DATA_SIZE passt nicht");
+static user_colors_t user_colors;
+static bool          user_colors_loaded = false;
+
+static void user_colors_load(void) {
+    if (user_colors_loaded) return;
+    if (!eeconfig_is_user_datablock_valid()) {
+        eeconfig_init_user_datablock(); // alles 0 = Ebenenfarben
+    }
+    eeconfig_read_user_datablock(&user_colors);
+    user_colors_loaded = true;
+}
+
+// ---- RAW-HID-Befehle vom MacropadTool (Byte 0 = Befehl) ----
+//   F0 l k        Vorschau: Taste k (0..19) der Ebene l blinkt 5 s
+//   F1            Vorschau beenden
+//   F2 v s        Helligkeit 0..255 setzen (s=1: speichern)
+//   F3 l k m r g b  Farbe einer Taste setzen (m = Modus, s.o.), noch nicht gespeichert
+//   F4            Farben dauerhaft speichern
+//   F5 l m r g b  alle 20 Tasten einer Ebene auf einmal setzen
+#define PREVIEW_MS 5000
+bool raw_hid_receive_mp(uint8_t *data, uint8_t length) {
+    if (length < 8 || data[0] < 0xF0 || data[0] > 0xF5) {
+        return false; // nicht unser Befehl: Framework kuemmert sich
+    }
+    user_colors_load();
+    switch (data[0]) {
+        case 0xF0:
+            if (data[1] <= L_WIN && data[2] < 20) {
+                preview_layer  = data[1];
+                preview_key    = data[2];
+                preview_ms     = PREVIEW_MS;
+                preview_timer  = timer_read();
+                preview_active = true;
+                wake_light(); // auch bei ausgeschaltetem Licht sichtbar
+            }
+            break;
+        case 0xF1:
+            preview_active = false;
+            break;
+        case 0xF2:
+            // data[2] = 1: speichern (beim Loslassen des Reglers), 0: nur live
+            dim_set(data[1] < DIM_MIN ? DIM_MIN : data[1], data[2] != 0);
+            wake_light();
+            break;
+        case 0xF3:
+            if (data[1] <= L_WIN && data[2] < 20 && data[3] <= 2) {
+                user_colors.key[data[1]][data[2]][0] = data[3];
+                user_colors.key[data[1]][data[2]][1] = data[4];
+                user_colors.key[data[1]][data[2]][2] = data[5];
+                user_colors.key[data[1]][data[2]][3] = data[6];
+            }
+            break;
+        case 0xF4:
+            eeconfig_update_user_datablock(&user_colors);
+            break;
+        case 0xF5:
+            if (data[1] <= L_WIN && data[2] <= 2) {
+                for (uint8_t k = 0; k < 20; k++) {
+                    user_colors.key[data[1]][k][0] = data[2];
+                    user_colors.key[data[1]][k][1] = data[3];
+                    user_colors.key[data[1]][k][2] = data[4];
+                    user_colors.key[data[1]][k][3] = data[5];
+                }
+            }
+            break;
+    }
+    return true;
+}
+
+// Index 0..19 (Reihen 2-6) zu einer Matrix-Position finden
+static int8_t key_index_of(uint8_t row, uint8_t col) {
+    for (uint8_t i = 0; i < 20; i++) {
+        if (preview_pos[i][0] == row && preview_pos[i][1] == col) return i;
+    }
+    return -1;
+}
+
+bool rgb_matrix_indicators_user(void) {
+    uint8_t layer = get_highest_layer(layer_state);
+    user_colors_load();
+    if (preview_active && timer_elapsed(preview_timer) >= preview_ms) {
+        preview_active = false;
+    }
+    if (preview_active && !boot_armed) {
+        layer = preview_layer;
+    }
+
+    if (boot_armed) {
+        // scharf geschaltet: alles blinkt rot, Bestaetigungs-Tasten weiss
+        bool on = (timer_read() / 300) % 2;
+        for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+            for (uint8_t col = 0; col < MATRIX_COLS; col++) {
+                uint8_t led = g_led_config.matrix_co[row][col];
+                if (led == NO_LED) continue;
+                keypos_t k = {.row = row, .col = col};
+                if (is_confirm_top(k) || is_confirm_bottom(k)) {
+                    rgb_matrix_set_color(led, scale(255), scale(255), scale(255));
+                } else {
+                    rgb_matrix_set_color(led, on ? scale(255) : 0, 0, 0);
+                }
+            }
+        }
+        return false;
+    }
+
+    if (layer > L_WIN) {
+        return true; // Werkstest: Standard-Effekt lassen
+    }
+
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+        for (uint8_t col = 0; col < MATRIX_COLS; col++) {
+            uint8_t led = g_led_config.matrix_co[row][col];
+            if (led == NO_LED) {
+                continue;
+            }
+            uint16_t kc = keymap_key_to_keycode(layer, (keypos_t){.row = row, .col = col});
+            uint8_t r, g, b;
+
+            if (IS_QK_TO(kc)) {
+                uint8_t target = QK_TO_GET_LAYER(kc);
+                if (target == layer) {
+                    r = g = b = 255; // aktive Ebene: weiss
+                } else if (target <= L_WIN) {
+                    // andere Ebenen: gedimmt in ihrer eigenen Farbe
+                    r = layer_colors[target][0] / 4;
+                    g = layer_colors[target][1] / 4;
+                    b = layer_colors[target][2] / 4;
+                } else {
+                    r = g = b = 0;
+                }
+            } else if (kc == BOOT_ARM) {
+                r = 255; g = 0; b = 0; // BOOT-Taste: rot
+            } else if (kc == KC_NO) {
+                r = g = b = 0;
+            } else {
+                r = layer_colors[layer][0];
+                g = layer_colors[layer][1];
+                b = layer_colors[layer][2];
+                int8_t ki = key_index_of(row, col);
+                if (ki >= 0) {
+                    uint8_t *uc = user_colors.key[layer][ki];
+                    if (uc[0] == 1) {        // eigene Farbe
+                        r = uc[1]; g = uc[2]; b = uc[3];
+                    } else if (uc[0] == 2) { // Taste dunkel
+                        r = g = b = 0;
+                    }
+                }
+            }
+            rgb_matrix_set_color(led, scale(r), scale(g), scale(b));
+        }
+    }
+    if (preview_active && !boot_armed) {
+        uint8_t led = g_led_config.matrix_co[preview_pos[preview_key][0]][preview_pos[preview_key][1]];
+        if (led != NO_LED) {
+            // abwechselnd weiss und die eigentliche Farbe der Taste,
+            // damit man eine neu gewaehlte Farbe gleich sieht
+            if ((timer_read() / 300) % 2) {
+                rgb_matrix_set_color(led, 255, 255, 255);
+            }
+        }
+    }
+    return false;
+}
+
+// Wird von Frameworks Werkstest-Befehl aufgerufen
+void enable_factory_mode(bool enable) {
+    if (enable)
+        layer_on(L_FACTORY);
+    else
+        layer_off(L_FACTORY);
+}

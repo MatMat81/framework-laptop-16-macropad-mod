@@ -1,0 +1,104 @@
+MacropadTool (AutoIt) - Kurzanleitung
+======================================
+
+Voraussetzung
+- AutoIt 3.3.16 oder neuer (https://www.autoitscript.com)
+- Macropad-Firmware "mat" mit F13-F24 (siehe belegung-powertoys.md)
+- PowerToys Keyboard Manager für die Macropad-Tasten NICHT zusätzlich verwenden.
+
+Start
+- In denselben Ordner legen: MacropadTool.ico, MacropadTool_aus.ico (Tray-Symbol),
+  hidapi.dll (64 Bit) und hidapi_x86.dll (32 Bit) für die Pad-Beleuchtung.
+  hidapi stammt von https://github.com/libusb/hidapi (Version 0.15.0).
+- Als Skript gestartet, startet sich das Tool automatisch mit AutoIt3_x64.exe neu.
+- MacropadTool.au3 doppelklicken (oder mit Aut2Exe/SciTE zu einer .exe kompilieren).
+- Es erscheint ein Symbol im Infobereich der Taskleiste.
+
+Tray-Menü (Rechtsklick auf das Symbol)
+- Tastenüberwachung aktiv   : Haken = Macropad-Tasten werden ausgewertet,
+                               ohne Haken gibt das Tool alle Tasten frei.
+- Einstellungen ...          : (auch per Doppelklick aufs Symbol)
+- Alle Fenster auf Hauptbildschirm : holt alle Fenster, die auf einem anderen
+                               oder abgesteckten Monitor hängen, auf den
+                               Hauptbildschirm (Größe wird bei Bedarf verkleinert).
+- Einstellungen exportieren / importieren : als .ini-Datei.
+  Beim Import wird die alte Datei als MacropadTool.ini.bak gesichert.
+- Mit Windows starten       : legt eine Verknüpfung im Autostart an.
+- Sprache / Language        : Deutsch, English, Español, Italiano, Français
+                               (auch unten im Einstellungsfenster; das Tool
+                               startet dafür kurz neu).
+- Über MacropadTool ...      : Version, Lizenz und Dank an Roland Huber.
+- Beenden
+
+Einstellungen
+- Links ist das Macropad als farbiges Raster: oben die Ebene wählen,
+  darunter eine Taste anklicken. Belegte Tasten sind kräftiger gefärbt.
+- "+ Aus offenen Fenstern ...": Liste aller gerade offenen Fenster mit
+  Position, Größe, Zustand und Monitor. Häkchen setzen = diese Fenster
+  werden als Szene auf die Taste gelegt.
+- Rechts Name vergeben und Aktionen anlegen. Mehrere Aktionen = Szene,
+  sie werden von oben nach unten ausgeführt.
+- Aktionsliste: Mehrfachauswahl mit Strg/Shift-Klick. Entf = löschen,
+  Enter/F2/Doppelklick = bearbeiten, Strg+Pfeil hoch/runter = verschieben,
+  Einfg = neues Programm, Strg+A = alle markieren.
+- Pro Aktion:
+    Programm        .exe, Verknüpfung, Dokument oder Webadresse
+    Fenster         optional; leer = Fenster wird über das Programm erkannt
+    X/Y/Breite/Höhe optional; leer = Fenster nicht verschieben
+    Zustand         normal / maximiert / minimiert
+    "Vorhandenes Fenster verwenden": ist das Programm schon offen, wird nur
+                    das Fenster an seinen Platz geschoben, nichts neu gestartet.
+- "Vom Fenster übernehmen ...": danach 3 Sekunden Zeit, das Zielfenster
+  anzuklicken. Programm, Position, Größe und Zustand werden übernommen.
+  So legst du Szenen am einfachsten an: Fenster erst von Hand platzieren,
+  dann übernehmen.
+- "Testen" führt die Taste sofort aus.
+
+Szenen - so verhält sich das Tool
+- Explorer: Beim Übernehmen eines Explorer-Fensters wird der Ordner als
+  Parameter gespeichert. Beim Ausführen wird ein Explorer, der den Ordner
+  schon zeigt, verwendet; sonst navigiert das Fenster vom letzten Mal dorthin;
+  sonst öffnet sich ein neues Explorer-Fenster mit diesem Ordner.
+  Tabs (Windows 11): Alle Tabs eines Explorer-Fensters werden gespeichert
+  (Parameter "Ordner1|Ordner2|..."). Fehlende Tabs öffnet das Tool per Strg+T,
+  vorhandene Tabs bleiben unangetastet.
+- Vorder-/Hintergrund: Die Reihenfolge der Liste ist der Stapel. Oben in der
+  Liste = hinten, unten = ganz vorne (und aktiv). Mit ▲▼ umsortieren.
+  "+ Aus offenen Fenstern" übernimmt die aktuelle Stapelung automatisch.
+- Monitor fehlt: Liegt die gespeicherte Position auf keinem angeschlossenen
+  Monitor, kommt das Fenster mittig auf den Hauptbildschirm (bei Bedarf
+  verkleinert). Ein Monitor, der nur ausgeschaltet, aber noch angesteckt ist,
+  zählt für Windows oft weiterhin als vorhanden.
+- Schon offen: Mit "Vorhandenes Fenster verwenden" (Standard) wird nichts
+  doppelt geöffnet, das offene Fenster wird nur an Position/Größe gebracht.
+  Mehrere Fenster desselben Programms in einer Szene bekommen jeweils ein
+  eigenes Fenster; fehlt eins, wird es neu gestartet.
+
+Beleuchtung am Pad (braucht die Firmware mit Farbsteuerung, ab 03.12.2026)
+- Die im Tool gewählte Taste blinkt am echten Macropad weiß (abwechselnd
+  mit ihrer Farbe). Links unten steht, ob das Pad verbunden ist.
+- "Licht dieser Taste": Ebenenfarbe / Eigene Farbe / Aus (dunkel).
+  "Farbe ..." oder Klick aufs Farbfeld öffnet die Farbauswahl.
+  Wird sofort im Pad gespeichert und bleibt nach Neustart erhalten.
+- "Helligkeit": Regler zieht das Pad live mit, nach dem Loslassen wird
+  gespeichert. (Long-Press auf die aktive Ebenentaste geht weiterhin.)
+- "Alles ans Pad senden": schreibt alle Farben und die Helligkeit aus der
+  INI ins Pad, z.B. nach einem Import oder nach neuem Flashen.
+- Alles wird sofort gespeichert in %APPDATA%\MacropadTool\MacropadTool.ini
+
+Hinweise
+- Koordinaten sind echte Bildschirmpixel (auch bei 150 % Skalierung und
+  mehreren Monitoren). Zweiter Monitor links vom Hauptmonitor = negative X.
+- Kann eine Kombination nicht angemeldet werden (von anderem Programm
+  belegt), meldet das Tool das beim Start und im Einstellungsfenster.
+- Ressourcen: Das Tool wartet auf Nachrichten von Windows statt die
+  Tastatur abzufragen und braucht im Leerlauf praktisch keine CPU.
+- Protokoll für die Fehlersuche: %APPDATA%\MacropadTool\MacropadTool.log
+  (ausschalten: in der INI unter [Allgemein] Log=0).
+- Stürzt das Tool beim Verbinden mit dem Pad ab, schaltet es die
+  Pad-Verbindung beim nächsten Start selbst aus (Haken in den Einstellungen).
+
+Dank
+- Idee und Anregungen: Roland Huber, Video "Framework 16 with Modified Macro Pad"
+  (https://www.youtube.com/watch?v=_tV2mSwzBRE) und seine Beiträge im
+  Framework-Forum (https://community.frame.work/t/custom-qmk-firmware-for-macropad/51466).

@@ -1,0 +1,131 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tool:
+    name: MacropadTool.exe (Windows, AutoIt, ohne UPX)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: hidapi-DLLs gegen offizielles Release prüfen
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/libusb/hidapi/releases/download/hidapi-0.15.0/hidapi-win.zip -OutFile "$env:RUNNER_TEMP\hidapi-win.zip"
+          Expand-Archive "$env:RUNNER_TEMP\hidapi-win.zip" -DestinationPath "$env:RUNNER_TEMP\hidapi"
+          $pairs = @{ 'tool\hidapi.dll' = "$env:RUNNER_TEMP\hidapi\x64\hidapi.dll"; 'tool\hidapi_x86.dll' = "$env:RUNNER_TEMP\hidapi\x86\hidapi.dll" }
+          foreach ($k in $pairs.Keys) {
+            $a = (Get-FileHash $k).Hash; $b = (Get-FileHash $pairs[$k]).Hash
+            Write-Host "$k $a"
+            if ($a -ne $b) { throw "$k weicht vom offiziellen hidapi-Release ab" }
+          }
+
+      - name: AutoIt herunterladen
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://www.autoitscript.com/files/autoit3/autoit-v3.zip -OutFile "$env:RUNNER_TEMP\autoit.zip"
+          Write-Host "autoit-v3.zip SHA256: $((Get-FileHash "$env:RUNNER_TEMP\autoit.zip").Hash)"
+          Expand-Archive "$env:RUNNER_TEMP\autoit.zip" -DestinationPath "$env:RUNNER_TEMP\autoit"
+          $a2e = Get-ChildItem "$env:RUNNER_TEMP\autoit" -Recurse -Filter Aut2exe_x64.exe | Select-Object -First 1
+          if (-not $a2e) { throw "Aut2exe_x64.exe nicht gefunden" }
+          Write-Host "Aut2Exe: $($a2e.FullName) $($a2e.VersionInfo.FileVersion)"
+          "AUT2EXE=$($a2e.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Kompilieren
+        shell: pwsh
+        working-directory: tool
+        run: |
+          $in = Join-Path $PWD 'MacropadTool.au3'
+          $out = Join-Path $PWD 'MacropadTool.exe'
+          $p = Start-Process -FilePath $env:AUT2EXE -ArgumentList "/in `"$in`" /out `"$out`" /x64 /nopack /gui" -Wait -PassThru -NoNewWindow
+          Write-Host "Aut2Exe Exitcode: $($p.ExitCode)"
+          if (-not (Test-Path $out)) { throw "MacropadTool.exe wurde nicht erzeugt" }
+          $vi = (Get-Item $out).VersionInfo
+          Write-Host "FileVersion: $($vi.FileVersion)  ProductVersion: $($vi.ProductVersion)"
+          Write-Host "SHA256: $((Get-FileHash $out).Hash)"
+
+      - name: Paket zusammenstellen
+        shell: pwsh
+        run: |
+          $d = 'dist\MacropadTool'
+          New-Item -ItemType Directory -Force $d, "$d\third_party\hidapi" | Out-Null
+          Copy-Item tool\MacropadTool.exe, tool\MacropadTool.au3, tool\MacropadTool.ico, tool\MacropadTool_aus.ico, tool\hidapi.dll, tool\hidapi_x86.dll, tool\LIESMICH.txt, tool\LICENSE.txt $d
+          Copy-Item tool\third_party\hidapi\* "$d\third_party\hidapi"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacropadTool
+          path: dist/MacropadTool
+          if-no-files-found: error
+
+  firmware:
+    name: Macropad-Firmware (QMK, Framework v0.3.1)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - uses: actions/checkout@v4
+        with:
+          repository: FrameworkComputer/qmk_firmware
+          ref: v0.3.1
+          path: qmk
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Toolchain installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+          python -m pip install --upgrade pip
+          python -m pip install -r qmk/requirements.txt
+
+      - name: Kompilieren
+        run: |
+          cp -r repo/firmware/keymaps/mat repo/firmware/keymaps/mat_standard qmk/keyboards/framework/macropad/keymaps/
+          cd qmk
+          make framework/macropad:mat framework/macropad:mat_standard
+          mkdir -p ../out
+          cp framework_macropad_mat.uf2 framework_macropad_mat_standard.uf2 ../out/
+          sha256sum ../out/*.uf2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: out/*.uf2
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [tool, firmware]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Dateien vorbereiten
+        run: |
+          mkdir -p upload
+          (cd artifacts && zip -r ../upload/MacropadTool_${GITHUB_REF_NAME}.zip MacropadTool)
+          cp artifacts/firmware/*.uf2 upload/
+          (cd upload && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: upload/*
+          generate_release_notes: true

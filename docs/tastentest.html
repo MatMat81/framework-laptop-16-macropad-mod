@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Macropad Tastentest</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#16161a;--fg:#eee;--cell:#2a2a31;--ok:#2e9d4f;--muted:#999}
+body{background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;margin:16px}
+h1{font-size:20px;margin:0 0 4px}p{color:var(--muted);margin:0 0 14px}
+.wrap{display:flex;flex-wrap:wrap;gap:18px}
+.layer{background:#1f1f25;border-radius:10px;padding:10px}
+.layer h2{font-size:15px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(4,92px);gap:5px}
+.c{background:var(--cell);border-radius:6px;padding:6px 4px;text-align:center;font-size:12px;min-height:30px;display:flex;align-items:center;justify-content:center;transition:background .2s}
+.c.ok{background:var(--ok)}.c.hit{outline:3px solid #fff}
+.top{color:var(--muted);font-style:italic}
+#last{font-size:22px;margin:12px 0;min-height:28px}
+#count{color:var(--muted)}
+button{background:#333;color:#eee;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}
+</style></head><body>
+<h1>Macropad Tastentest</h1>
+<p>Dieses Fenster anklicken, dann jede Taste auf jeder Ebene einmal drücken. Erkannte Tasten werden grün. Die BOOT-Taste nicht testen.</p>
+<div id="last">Noch keine Taste gedrückt</div>
+<div><span id="count"></span> <button onclick="reset()">Zurücksetzen</button></div><br>
+<div class="wrap" id="wrap"></div>
+<script>
+const F=[...Array(12)].map((_,i)=>'F'+(13+i));
+const L=[['Ebene 0 (lila)','Shift+','Strg+Shift+'],['Ebene 1 (grün)','Strg+',''],['Ebene 2 (blau)','Alt+','Alt+Shift+'],['Ebene 3 (orange)','Strg+Alt+','Strg+Alt+Shift+']];
+const cells={};let total=0;
+const wrap=document.getElementById('wrap');
+L.forEach(([n,a,b],li)=>{
+  const d=document.createElement('div');d.className='layer';d.innerHTML='<h2>'+n+'</h2>';
+  const g=document.createElement('div');g.className='grid';
+  ['Ebene 0','Ebene 1','Ebene 2','Ebene 3'].forEach(t=>{const c=document.createElement('div');c.className='c top';c.textContent=t;g.appendChild(c)});
+  const keys=F.map(k=>a+k).concat(F.slice(0,8).map(k=>b+k));
+  keys.forEach((k,i)=>{const c=document.createElement('div');c.className='c';
+    if(li===3&&i===19){c.textContent='BOOT';c.classList.add('top')}else{c.textContent=k;cells[k]=c;total++}
+    g.appendChild(c)});
+  d.appendChild(g);wrap.appendChild(d)});
+function name(e){let m='';if(e.ctrlKey)m+='Strg+';if(e.altKey)m+='Alt+';if(e.metaKey)m+='Win+';if(e.shiftKey)m+='Shift+';
+  // Reihenfolge wie in der Tabelle
+  const order=['Strg+','Alt+','Win+','Shift+'];m=order.filter(x=>m.includes(x)).join('');return m+(e.code||e.key)}
+function upd(){document.getElementById('count').textContent=Object.values(cells).filter(c=>c.classList.contains('ok')).length+' von '+total+' Tasten erkannt.'}
+function reset(){Object.values(cells).forEach(c=>c.classList.remove('ok','hit'));upd()}
+document.addEventListener('keydown',e=>{
+  if(['Control','Alt','Shift','Meta'].includes(e.key))return;
+  e.preventDefault();const n=name(e);
+  document.getElementById('last').textContent='Erkannt: '+n+(cells[n]?'':'  (keine Macropad-Taste)');
+  Object.values(cells).forEach(c=>c.classList.remove('hit'));
+  if(cells[n]){cells[n].classList.add('ok','hit')}upd()});
+upd();
+</script></body></html>
