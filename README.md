@@ -24,7 +24,10 @@ Kein Löten, keine Hardware-Änderung: nur Firmware und Software.
 - Doppelklick auf die aktive Ebenentaste schaltet das Licht aus/an. Bei ausgeschaltetem Licht leuchtet
   das Pad nach einem Ebenenwechsel 10 Sekunden auf.
 - Flash-Modus nur mit Bestätigung (siehe unten), damit er nicht aus Versehen ausgelöst wird.
-- RAW-HID-Befehle, damit das MacropadTool einzelne Tasten färben, blinken lassen und die Helligkeit setzen kann.
+- Windows-Standby oder Bildschirm aus: Das Pad-Licht geht aus.
+- Optional: Ebene 1 als normaler Ziffernblock (im MacropadTool umschaltbar, schaltet NumLock bei Bedarf selbst ein).
+- RAW-HID-Befehle, damit das MacropadTool einzelne Tasten färben, blinken lassen, die Helligkeit setzen
+  und den Musik-Modus anzeigen kann.
 
 **Firmware (Keymap `mat_standard`)** – ältere Variante mit Ziffernblock, Navigation,
 Dokument- und Windows-Funktionen direkt auf den Tasten, ohne F13–F24.
@@ -38,6 +41,7 @@ Dokument- und Windows-Funktionen direkt auf den Tasten, ohne F13–F24.
   geschoben statt neu gestartet.
 - „Alle Fenster auf Hauptbildschirm“ holt Fenster von abgesteckten Monitoren zurück.
 - Farbe jeder Taste und Helligkeit direkt im Tool einstellen; die gewählte Taste blinkt am echten Pad.
+- **Musik-Modus:** zeigt den Ton aus dem Lautsprecher als Pegel-Balken auf dem Pad.
 - Oberfläche auf Deutsch, Englisch, Spanisch, Italienisch und Französisch (im Tray-Menü umschaltbar).
 - Einstellungen exportieren/importieren, Autostart, Protokoll für die Fehlersuche.
 - Ausführliche Anleitung: [tool/LIESMICH.txt](tool/LIESMICH.txt).

@@ -1,7 +1,7 @@
 ﻿#NoTrayIcon
 #Region ;**** Compiler-Optionen ****
 #AutoIt3Wrapper_Res_Description=MacropadTool - Programme und Fenster-Szenen per Framework Macropad
-#AutoIt3Wrapper_Res_Fileversion=1.5.0.0
+#AutoIt3Wrapper_Res_Fileversion=1.7.0.0
 #AutoIt3Wrapper_UseX64=y
 #AutoIt3Wrapper_Icon=MacropadTool.ico
 #EndRegion
@@ -12,8 +12,8 @@
 #pragma compile(UPX, false)
 #pragma compile(FileDescription, MacropadTool - Programme und Fenster-Szenen per Framework Macropad)
 #pragma compile(ProductName, MacropadTool)
-#pragma compile(ProductVersion, 1.5.0)
-#pragma compile(FileVersion, 1.5.0.0)
+#pragma compile(ProductVersion, 1.7.0)
+#pragma compile(FileVersion, 1.7.0.0)
 #pragma compile(LegalCopyright, Copyright 2026 MatMat81 - MIT License)
 
 ; SPDX-License-Identifier: MIT
@@ -65,7 +65,7 @@ If Not @AutoItX64 And Not @Compiled And @OSArch = "X64" Then
 EndIf
 
 ; Sprache der Oberfläche (de, en, es, it, fr)
-Global Const $g_sVersion = "1.5.0"
+Global Const $g_sVersion = "1.7.0"
 Global Const $g_aLangCodes[5] = ["en", "de", "es", "it", "fr"]
 Global Const $g_aLangNames[5] = ["English", "Deutsch", "Español", "Italiano", "Français"]
 Global $g_sLang = "de", $g_oTr = 0
@@ -197,6 +197,23 @@ TrayItemSetOnEvent(-1, "_TrayAutostart")
 Global $g_idTraySleep = TrayCreateItem(_T("Pad-Licht aus bei Standby / Bildschirm aus"))
 TrayItemSetOnEvent(-1, "_TraySleepToggle")
 If $g_bSleepOff Then TrayItemSetState(-1, $TRAY_CHECKED)
+; Musik-Modus: Lautstärke von Windows als Pegel-Balken aufs Pad (Firmware-Befehl F7)
+Global $g_bMusic = False, $g_oMeter = 0, $g_hMeterAge = 0, $g_fMusicGain = 1.0
+Global $g_aMusicLvl[4] = [0, 0, 0, 0]
+Global $g_fMusAvg = 0, $g_fMusFloor = 0, $g_fMusMax = 0.05, $g_fMusHue = 0, $g_hMusBeat = 0, $g_fMusPrev = 0
+Global Const $sTagMMDeviceEnum = "EnumAudioEndpoints hresult(int;dword;ptr*);GetDefaultAudioEndpoint hresult(int;int;ptr*);" & _
+        "GetDevice hresult(wstr;ptr*);RegisterEndpointNotificationCallback hresult(ptr);UnregisterEndpointNotificationCallback hresult(ptr)"
+Global Const $sTagMMDevice = "Activate hresult(struct*;dword;ptr;ptr*);OpenPropertyStore hresult(dword;ptr*);GetId hresult(wstr*);GetState hresult(dword*)"
+Global Const $sTagAudioMeter = "GetPeakValue hresult(float*);GetMeteringChannelCount hresult(uint*);GetChannelsPeakValues hresult(uint;struct*);QueryHardwareSupport hresult(dword*)"
+; Ebene 1 als normaler Ziffernblock (Firmware-Befehl F8, im Pad gespeichert)
+Global $g_bGridDirty = False
+Global $g_bNumpad = (IniRead($g_sIni, "Allgemein", "Ziffernblock", "0") = "1"), $g_bNumpadSync = True
+Global Const $g_aNumpadText[20] = ["⌫", "/", "*", "-", "7", "8", "9", "+", "4", "5", "6", "+", "1", "2", "3", "Enter", "0", "0", ",", "Enter"]
+Global $g_idTrayNumpad = TrayCreateItem(_T("Ebene 1 als Ziffernblock (Numpad)"))
+TrayItemSetOnEvent(-1, "_NumpadToggle")
+If $g_bNumpad Then TrayItemSetState(-1, $TRAY_CHECKED)
+Global $g_idTrayMusic = TrayCreateItem(_T("Musik-Modus (Sound auf dem Pad)"))
+TrayItemSetOnEvent(-1, "_MusicToggle")
 TrayCreateItem("")
 Global $g_idTrayLang = TrayCreateMenu(_T("Sprache") & " / Language")
 Global $g_aTrayLang[5]
@@ -219,6 +236,8 @@ If FileExists(_AutostartLink()) Then TrayItemSetState($g_idTrayAutostart, $TRAY_
 If $g_bHidCrashed Then TrayTip("MacropadTool", _T("Die Verbindung zum Pad hat beim letzten Mal einen Absturz verursacht und ist jetzt aus.") & @CRLF & _T("Einschalten in den Einstellungen. Details: MacropadTool.log"), 10, 2)
 _SetActive(IniRead($g_sIni, "Allgemein", "Aktiv", "1") = "1")
 If StringInStr($CmdLineRaw, "/einstellungen") Then $g_bOpenSettings = True
+; Pad-Einstellungen (z.B. Ziffernblock) gleich beim Start abgleichen, falls die Firmware neu geflasht wurde
+If $g_bHidEnabled And $g_bNumpad Then _HidSend(0xF8, 1)
 _Log("Bereit, Hotkeys angemeldet" & _IIf($g_sFailed <> "", ", belegt: " & $g_sFailed, ""))
 
 ; ---------------------------------------------------------------------------
@@ -495,6 +514,10 @@ EndFunc
 ; Führt eine Aktion aus und gibt das Fenster zurück (0, wenn keins)
 Func _RunAction(ByRef $aAct, $i, $sId = "")
     Local $sProg = $aAct[$i][$A_PROG], $sWin = $aAct[$i][$A_WIN], $sParam = $aAct[$i][$A_PARAM]
+    If StringLower(StringStripWS($sProg, 3)) = "@musik" Then ; Sonderaktion: Musik-Modus an/aus
+        _MusicToggle()
+        Return 0
+    EndIf
     Local $iWait = Number($aAct[$i][$A_WAIT])
     If $iWait <= 0 Then $iWait = 15
     Local $hWnd = 0, $bExplorer = _IsExplorer($sProg) And $sParam <> ""
@@ -808,6 +831,116 @@ Func _PowerWork()
     EndIf
 EndFunc
 
+; ---- Musik-Modus -----------------------------------------------------------------
+; Liest den Pegel des Standard-Ausgabegeräts (wie die Pegelanzeige im Windows-Mixer)
+; über IAudioMeterInformation und schickt ihn ~30x pro Sekunde ans Pad.
+
+Func _MusicToggle()
+    $g_bMusic = Not $g_bMusic
+    TrayItemSetState($g_idTrayMusic, _IIf($g_bMusic, $TRAY_CHECKED, $TRAY_UNCHECKED))
+    If $g_bMusic Then
+        _Log("Musik-Modus an")
+        $g_oMeter = 0
+        AdlibRegister("_MusicTick", 25)
+    Else
+        _Log("Musik-Modus aus")
+        AdlibUnRegister("_MusicTick")
+        $g_oMeter = 0
+        ; das Pad schaltet nach 0,6 s ohne Pegel von selbst zurück
+    EndIf
+EndFunc
+
+; Pegelmesser des aktuellen Standard-Lautsprechers holen (alle 3 s neu, falls z.B. Kopfhörer angesteckt)
+Func _MusicMeter()
+    If IsObj($g_oMeter) And TimerDiff($g_hMeterAge) < 3000 Then Return $g_oMeter
+    $g_oMeter = 0
+    $g_hMeterAge = TimerInit()
+    Local $oEnum = ObjCreateInterface("{BCDE0395-E52F-467C-8E3D-C4579291692E}", "{A95664D2-9614-4F35-A746-DE8DB63617E6}", $sTagMMDeviceEnum)
+    If Not IsObj($oEnum) Then Return 0
+    Local $pDev = 0
+    If $oEnum.GetDefaultAudioEndpoint(0, 1, $pDev) <> 0 Or Not $pDev Then Return 0 ; eRender, eMultimedia
+    Local $oDev = ObjCreateInterface($pDev, "{D666063F-1587-4E43-81F1-B948E807363F}", $sTagMMDevice)
+    If Not IsObj($oDev) Then Return 0
+    Local $tIid = DllStructCreate("byte[16]")
+    DllCall("ole32.dll", "long", "CLSIDFromString", "wstr", "{C02216F6-8C67-4B5B-9D00-D008E73E0064}", "struct*", $tIid)
+    Local $pMeter = 0
+    If $oDev.Activate($tIid, 23, 0, $pMeter) <> 0 Or Not $pMeter Then Return 0 ; CLSCTX_ALL
+    $g_oMeter = ObjCreateInterface($pMeter, "{C02216F6-8C67-4B5B-9D00-D008E73E0064}", $sTagAudioMeter)
+    Return $g_oMeter
+EndFunc
+
+Func _MusicTick()
+    If Not $g_bMusic Or Not $g_bHidEnabled Or $g_bPadAsleep Then Return
+    Local $oM = _MusicMeter()
+    Local $fL = 0, $fR = 0
+    If IsObj($oM) Then
+        Local $iCh = 0
+        $oM.GetMeteringChannelCount($iCh)
+        If $iCh >= 2 Then
+            Local $tP = DllStructCreate("float[" & $iCh & "]")
+            If $oM.GetChannelsPeakValues($iCh, $tP) = 0 Then
+                $fL = DllStructGetData($tP, 1, 1)
+                $fR = DllStructGetData($tP, 1, 2)
+            EndIf
+        Else
+            Local $fP = 0
+            If $oM.GetPeakValue($fP) = 0 Then
+                $fL = $fP
+                $fR = $fP
+            EndIf
+        EndIf
+    EndIf
+    Local $fE = ($fL + $fR) / 2
+
+    ; --- Dynamik: Pegel relativ zum gerade üblichen Bereich (Boden .. Maximum) ---
+    If $fE < $g_fMusFloor Then
+        $g_fMusFloor = $fE                              ; Boden folgt Pausen sofort
+    Else
+        $g_fMusFloor += ($fE - $g_fMusFloor) * 0.004    ; und steigt nur langsam
+    EndIf
+    If $fE > $g_fMusMax Then
+        $g_fMusMax = $fE
+    Else
+        $g_fMusMax *= 0.997                            ; Maximum sinkt langsam (leise Stellen werden größer)
+    EndIf
+    If $g_fMusMax < 0.03 Then $g_fMusMax = 0.03
+    Local $fLo = $g_fMusFloor * 0.85, $fSpan = $g_fMusMax - $fLo
+    If $fSpan < 0.02 Then $fSpan = 0.02
+    Local $iL = _MusicLevel(($fL - $fLo) / $fSpan), $iR = _MusicLevel(($fR - $fLo) / $fSpan)
+
+    ; --- Beat: deutlich lauter als der Schnitt der letzten ~0,5 s und ansteigend ---
+    Local $iBeat = 0
+    If $fE > $g_fMusAvg * 1.3 And $fE > $g_fMusPrev And $fE > 0.02 And ($g_hMusBeat = 0 Or TimerDiff($g_hMusBeat) > 150) Then
+        $iBeat = 1
+        $g_hMusBeat = TimerInit()
+        $g_fMusHue += 23                                ; Farbsprung im Takt
+    EndIf
+    $g_fMusAvg += ($fE - $g_fMusAvg) * 0.07
+    $g_fMusPrev = $fE
+    $g_fMusHue += 0.35 + $fE * 2                        ; Farbe wandert, bei lauter Musik schneller
+    If $g_fMusHue >= 256 Then $g_fMusHue -= 256
+
+    ; innen: aktueller Pegel links/rechts; außen: der vorherige innere Wert (wandert nach außen)
+    Local $aNew[4] = [_MusicFall($g_aMusicLvl[0], Int($g_aMusicLvl[1] * 0.92)), _MusicFall($g_aMusicLvl[1], $iL), _
+            _MusicFall($g_aMusicLvl[2], $iR), _MusicFall($g_aMusicLvl[3], Int($g_aMusicLvl[2] * 0.92))]
+    $g_aMusicLvl = $aNew
+    _HidSend(0xF7, $aNew[0], $aNew[1], $aNew[2], $aNew[3], $iBeat, Int($g_fMusHue))
+EndFunc
+
+Func _MusicLevel($f)
+    If $f <= 0 Then Return 0
+    If $f > 1 Then $f = 1
+    Return Int(($f ^ 0.8) * 255)
+EndFunc
+
+; sofort hoch, schnell wieder runter (wirkt knackiger)
+Func _MusicFall($iOld, $iNew)
+    If $iNew >= $iOld Then Return $iNew
+    Local $i = $iOld - 32
+    If $i < $iNew Then $i = $iNew
+    Return $i
+EndFunc
+
 Func _TraySleepToggle()
     $g_bSleepOff = Not $g_bSleepOff
     IniWrite($g_sIni, "Allgemein", "LichtAusImStandby", _IIf($g_bSleepOff, "1", "0"))
@@ -830,6 +963,7 @@ Func _TrayAutostart()
 EndFunc
 
 Func _Quit()
+    If $g_bMusic Then _MusicToggle()
     _UnregisterAll()
     _HidClose()
     If $g_hHidDll <> -1 Then
@@ -897,6 +1031,7 @@ Func _HidOpen()
     If $pFirst Then DllCall($g_hHidDll, "none:cdecl", "hid_free_enumeration", "ptr", $pFirst)
     If $g_hHid Then
         $g_hHidRetry = 0
+        $g_bNumpadSync = True ; Ziffernblock-Einstellung beim nächsten Senden mitschicken
         Return _HidOpenDone("verbunden")
     EndIf
     If $n = 0 Then Return _HidOpenDone("Macropad nicht gefunden")
@@ -921,6 +1056,14 @@ Func _HidSend($b0, $b1 = 0, $b2 = 0, $b3 = 0, $b4 = 0, $b5 = 0, $b6 = 0)
     Local $t, $a
     For $iTry = 1 To 2
         If Not _HidOpen() Then Return False
+        If $g_bNumpadSync And $b0 <> 0xF8 Then
+            $g_bNumpadSync = False
+            If _HidSend(0xF8, _IIf($g_bNumpad, 1, 0)) Then
+                _Log("Ziffernblock-Einstellung ans Pad übertragen: " & _IIf($g_bNumpad, "an", "aus"))
+            Else
+                $g_bNumpadSync = True
+            EndIf
+        EndIf
         $t = DllStructCreate("byte[33]") ; Byte 1 = Report-ID 0, dann 32 Datenbytes
         For $j = 0 To 6
             DllStructSetData($t, 1, BitAND($aB[$j], 0xFF), $j + 2)
@@ -970,6 +1113,23 @@ Func _LightApply($iLayer, $iKey)
 EndFunc
 
 ; alle Farben + Helligkeit aus der INI ans Pad (z.B. nach Import oder neuem Flashen)
+Func _NumpadToggle()
+    $g_bNumpad = Not $g_bNumpad
+    IniWrite($g_sIni, "Allgemein", "Ziffernblock", _IIf($g_bNumpad, "1", "0"))
+    TrayItemSetState($g_idTrayNumpad, _IIf($g_bNumpad, $TRAY_CHECKED, $TRAY_UNCHECKED))
+    _Log("Ziffernblock auf Ebene 1: " & _IIf($g_bNumpad, "an", "aus"))
+    $g_bNumpadSync = False
+    $g_hHidRetry = 0
+    If _HidSend(0xF8, _IIf($g_bNumpad, 1, 0)) Then
+        _Log("Ziffernblock-Einstellung ans Pad übertragen")
+    Else
+        _Log("Ziffernblock-Einstellung: Pad nicht erreichbar")
+        $g_bNumpadSync = True ; beim nächsten Verbinden nachholen
+        TrayTip("MacropadTool", _T("Gespeichert, aber das Pad ist nicht erreichbar. Wird beim nächsten Verbinden übertragen."), 5, 2)
+    EndIf
+    $g_bGridDirty = True
+EndFunc
+
 Func _LightSyncAll()
     For $l = 0 To 3
         For $k = 0 To 19
@@ -1102,13 +1262,18 @@ EndFunc
 
 ; Übersetzungstabelle: Deutsch (Original) | English | Español | Italiano | Français
 Func _LangTable()
-    Local $a[124][5], $i = 0
+    Local $a[129][5], $i = 0
     _LT($a, $i, "MacropadTool läuft bereits (siehe Infobereich der Taskleiste).", "MacropadTool is already running (see the taskbar notification area).", "MacropadTool ya se está ejecutando (ver el área de notificación).", "MacropadTool è già in esecuzione (vedi l'area di notifica).", "MacropadTool est déjà lancé (voir la zone de notification).")
     _LT($a, $i, "Tastenüberwachung aktiv", "Key monitoring active", "Supervisión de teclas activa", "Monitoraggio tasti attivo", "Surveillance des touches active")
     _LT($a, $i, "Einstellungen ...", "Settings ...", "Ajustes ...", "Impostazioni ...", "Paramètres ...")
     _LT($a, $i, "Alle Fenster auf Hauptbildschirm", "All windows to main screen", "Todas las ventanas a la pantalla principal", "Tutte le finestre sullo schermo principale", "Toutes les fenêtres sur l'écran principal")
     _LT($a, $i, "Einstellungen exportieren ...", "Export settings ...", "Exportar ajustes ...", "Esporta impostazioni ...", "Exporter les paramètres ...")
     _LT($a, $i, "Einstellungen importieren ...", "Import settings ...", "Importar ajustes ...", "Importa impostazioni ...", "Importer les paramètres ...")
+    _LT($a, $i, "Ebene 1 als Ziffernblock (Numpad)", "Layer 1 as number pad", "Capa 1 como teclado numérico", "Livello 1 come tastierino numerico", "Couche 1 en pavé numérique")
+    _LT($a, $i, "Ziffernblock", "Number pad", "Teclado numérico", "Tastierino numerico", "Pavé numérique")
+    _LT($a, $i, "Aktionen dieser Ebene sind aus. Umschalten im Tray-Menü.", "Actions on this layer are off. Switch in the tray menu.", "Las acciones de esta capa están desactivadas. Cambiar en el menú de bandeja.", "Le azioni di questo livello sono disattivate. Cambia nel menu tray.", "Les actions de cette couche sont désactivées. Basculer dans le menu de la barre.")
+    _LT($a, $i, "Gespeichert, aber das Pad ist nicht erreichbar. Wird beim nächsten Verbinden übertragen.", "Saved, but the pad is not reachable. It will be sent on the next connection.", "Guardado, pero el pad no está disponible. Se enviará en la próxima conexión.", "Salvato, ma il pad non è raggiungibile. Verrà inviato alla prossima connessione.", "Enregistré, mais le pad est injoignable. Sera transmis à la prochaine connexion.")
+    _LT($a, $i, "Musik-Modus (Sound auf dem Pad)", "Music mode (sound on the pad)", "Modo música (sonido en el pad)", "Modalità musica (suono sul pad)", "Mode musique (son sur le pad)")
     _LT($a, $i, "Pad-Licht aus bei Standby / Bildschirm aus", "Pad light off on standby / screen off", "Luz del pad apagada en reposo / pantalla apagada", "Luce del pad spenta in standby / schermo spento", "Lumière du pad éteinte en veille / écran éteint")
     _LT($a, $i, "Mit Windows starten", "Start with Windows", "Iniciar con Windows", "Avvia con Windows", "Démarrer avec Windows")
     _LT($a, $i, "Beenden", "Exit", "Salir", "Esci", "Quitter")
@@ -1553,6 +1718,12 @@ Func _SettingsGui()
             _GridRefresh($aTop, $aCell, $iLayer, $iKey)
         EndIf
 
+        If $g_bGridDirty Then
+            $g_bGridDirty = False
+            _GridRefresh($aTop, $aCell, $iLayer, $iKey)
+            _LoadCurrent($iLayer, $iKey, $idName, $aAct, $idAct, $idTitle, $idSub)
+        EndIf
+
         ; ---- gewählte Taste am echten Pad blinken lassen (alle 4 s auffrischen) ----
         If _HotkeyId($iLayer, $iKey) <> $iPrevSent Or TimerDiff($hPrev) > 4000 Then
             $iPrevSent = _HotkeyId($iLayer, $iKey)
@@ -1812,6 +1983,12 @@ Func _GridRefresh(ByRef $aTop, ByRef $aCell, $iLayer, $iKey)
             GUICtrlSetColor($aCell[$k], 0xB91C1C)
             ContinueLoop
         EndIf
+        If $iLayer = 1 And $g_bNumpad Then ; Ziffernblock: Taste schickt die Ziffer, keine Aktionen
+            GUICtrlSetData($aCell[$k], @CRLF & $g_aNumpadText[$k] & @CRLF & _T("Ziffernblock"))
+            GUICtrlSetBkColor($aCell[$k], _IIf($k = $iKey, $iCol, _Tint($iCol, 0.7)))
+            GUICtrlSetColor($aCell[$k], _IIf($k = $iKey, 0xFFFFFF, 0x111827))
+            ContinueLoop
+        EndIf
         Local $sName = IniRead($g_sIni, _Section($iLayer, $k), "Name", "")
         Local $iCnt = Int(IniRead($g_sIni, _Section($iLayer, $k), "Anzahl", "0"))
         If $sName = "" And $iCnt > 0 Then $sName = $iCnt & _T(" Aktion(en)")
@@ -1883,9 +2060,13 @@ EndFunc
 
 Func _LoadCurrent($iLayer, $iKey, $idName, ByRef $aAct, $idAct, $idTitle, $idSub)
     $aAct = _ActionsLoad(_Section($iLayer, $iKey))
-    GUICtrlSetData($idName, IniRead($g_sIni, _Section($iLayer, $iKey), _T("Name"), ""))
+    GUICtrlSetData($idName, IniRead($g_sIni, _Section($iLayer, $iKey), "Name", ""))
     GUICtrlSetData($idTitle, $g_aLayerNames[$iLayer] & "  ·  " & _KeyPos($iKey))
-    GUICtrlSetData($idSub, _T("Das Macropad sendet hier: ") & _KeyCombo($iLayer, $iKey))
+    If $iLayer = 1 And $g_bNumpad Then
+        GUICtrlSetData($idSub, _T("Ziffernblock") & ": " & $g_aNumpadText[$iKey] & "  (" & _T("Aktionen dieser Ebene sind aus. Umschalten im Tray-Menü.") & ")")
+    Else
+        GUICtrlSetData($idSub, _T("Das Macropad sendet hier: ") & _KeyCombo($iLayer, $iKey))
+    EndIf
     _FillActions($idAct, $aAct)
 EndFunc
 

@@ -14,6 +14,9 @@ Die oberste Reihe wechselt immer die Ebene (lange halten = Helligkeit). Darunter
 
 ## Ebene 1 (grün)
 
+Ist im MacropadTool „Ebene 1 als Ziffernblock“ eingeschaltet, sendet Ebene 1 stattdessen normale Ziffernblock-Tasten
+(⌫ / * - | 7 8 9 + | 4 5 6 + | 1 2 3 Enter | 0 0 , Enter).
+
 | Spalte 1 | Spalte 2 | Spalte 3 | Spalte 4 |
 |---|---|---|---|
 | Strg+F13 | Strg+F14 | Strg+F15 | Strg+F16 |

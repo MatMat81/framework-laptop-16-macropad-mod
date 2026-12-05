@@ -22,7 +22,9 @@ No soldering, no hardware changes: firmware and software only.
 - Brightness: hold the active layer key; brightness ramps down and up and is saved on release.
 - Double-tap the active layer key to turn the lights off/on. While off, the pad lights up for 10 s after a layer change.
 - Bootloader mode requires a confirmation (see below) so it can't be triggered by accident.
-- RAW HID commands so MacropadTool can color single keys, blink them and set the brightness.
+- Windows sleep or display off turns the pad lights off.
+- Optional: layer 1 as a regular numpad (toggled in MacropadTool, turns NumLock on when needed).
+- RAW HID commands so MacropadTool can color single keys, blink them, set the brightness and drive the music mode.
 
 **Firmware (keymap `mat_standard`)** – older variant with numpad, navigation, document and Windows functions directly on the keys.
 
@@ -34,6 +36,7 @@ No soldering, no hardware changes: firmware and software only.
 - Capture scenes from currently open windows; already open windows are moved into place instead of being started again.
 - "All windows to main screen" rescues windows from disconnected monitors.
 - Set each key's color and the brightness in the tool; the selected key blinks on the real pad.
+- **Music mode:** shows the sound from the speakers as level bars on the pad.
 - User interface in German, English, Spanish, Italian and French (switchable in the tray menu).
 - Settings export/import, autostart, log file for troubleshooting.
 - Full manual (German): [tool/LIESMICH.txt](tool/LIESMICH.txt).

@@ -170,11 +170,13 @@ static void wake_light(void) {
 
 // PC schlaeft / Bildschirm aus (vom MacropadTool gemeldet, Befehl F6):
 // Licht aus, ohne die gespeicherte Einstellung zu aendern.
+static void music_stop(void);
 static bool host_sleep = false;
 static bool host_sleep_restore = false;
 
 static void host_sleep_set(bool sleep) {
     if (sleep && !host_sleep) {
+        music_stop();
         host_sleep_restore = lights_logically_on();
         temp_lit = false;
         rgb_matrix_disable_noeeprom();
@@ -224,8 +226,49 @@ static void dim_scan(void) {
     dim_set(val, false);
 }
 
+// ---- Musik-Modus: das MacropadTool schickt ~30x pro Sekunde 4 Pegel (Befehl F7) ----
+#define MUSIC_TIMEOUT_MS 600   // kommt nichts mehr, zeigt das Pad wieder normal an
+static bool     music_active = false;
+static bool     music_forced = false; // Licht war aus und wurde fuer die Musik angemacht
+static uint16_t music_timer = 0;
+static uint8_t  music_level[4] = {0, 0, 0, 0};
+static uint8_t  music_peak[4] = {0, 0, 0, 0};    // Spitzenwert-Punkt je Spalte
+static uint16_t music_peak_t[4] = {0, 0, 0, 0};
+static uint8_t  music_hue = 0;                   // Grundfarbe, wandert und springt beim Beat
+static uint16_t music_beat_t = 0;
+static bool     music_beat_seen = false;
+#define MUSIC_BEAT_MS 220   // so lange leuchtet ein Beat nach
+#define MUSIC_PEAK_HOLD 350 // Spitzen-Punkt bleibt kurz stehen, faellt dann
+
+// aktueller Spitzenwert einer Spalte (haelt kurz, faellt dann ~1 Stufe pro 3 ms)
+static uint8_t music_peak_now(uint8_t c) {
+    uint16_t e = timer_elapsed(music_peak_t[c]);
+    if (e <= MUSIC_PEAK_HOLD) return music_peak[c];
+    uint16_t d = (e - MUSIC_PEAK_HOLD) / 3;
+    return d >= music_peak[c] ? 0 : music_peak[c] - d;
+}
+
+// Beat-Nachleuchten 255 -> 0
+static uint8_t music_beat_now(void) {
+    if (!music_beat_seen) return 0;
+    uint16_t e = timer_elapsed(music_beat_t);
+    if (e >= MUSIC_BEAT_MS) return 0;
+    return 255 - (uint32_t)e * 255 / MUSIC_BEAT_MS;
+}
+
+static void music_stop(void) {
+    music_active = false;
+    if (music_forced) {
+        music_forced = false;
+        rgb_matrix_disable_noeeprom();
+    }
+}
+
 void matrix_scan_user(void) {
     dim_scan();
+    if (music_active && timer_elapsed(music_timer) >= MUSIC_TIMEOUT_MS) {
+        music_stop();
+    }
     if (temp_lit && !boot_armed && timer_elapsed(temp_timer) >= WAKE_LIGHT_MS) {
         temp_lit = false;
         rgb_matrix_disable_noeeprom(); // wieder dunkel
@@ -236,6 +279,21 @@ void matrix_scan_user(void) {
 }
 
 // Laeuft vor allem anderen; "false" heisst: Taste wird verschluckt.
+// ---- Ebene 1 als normaler Ziffernblock (umschaltbar im MacropadTool, Befehl F8) ----
+// Wird dauerhaft mit den Tastenfarben gespeichert (user_colors.flags[0]).
+static const uint16_t numpad_keys[20] = {
+    KC_BSPC, KC_PSLS, KC_PAST, KC_PMNS,
+    KC_P7,   KC_P8,   KC_P9,   KC_PPLS,
+    KC_P4,   KC_P5,   KC_P6,   KC_PPLS,
+    KC_P1,   KC_P2,   KC_P3,   KC_PENT,
+    KC_P0,   KC_P0,   KC_PDOT, KC_PENT,
+};
+static uint32_t numpad_down = 0; // welche Tasten gerade als Ziffernblock gedrueckt sind
+static bool numpad_on(void);
+static void numpad_set(bool on);
+
+static int8_t key_index_of(uint8_t row, uint8_t col);
+
 bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
     keypos_t k = record->event.key;
     bool pressed = record->event.pressed;
@@ -255,6 +313,31 @@ bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
             }
         }
         return false;
+    }
+
+    // Ziffernblock auf Ebene 1: Taste selbst senden statt Strg+F13 usw.
+    {
+        int8_t ki = key_index_of(k.row, k.col);
+        if (ki >= 0) {
+            if (record->event.pressed) {
+                if (!boot_armed && numpad_on() && get_highest_layer(layer_state) == L_NAV) {
+                    // Ziffern brauchen NumLock, sonst sendet Windows z.B. Pos1 statt 7:
+                    // NumLock bei Bedarf automatisch einschalten
+                    uint16_t kc = numpad_keys[ki];
+                    if (kc >= KC_P1 && kc <= KC_PDOT && !host_keyboard_led_state().num_lock) {
+                        tap_code(KC_NUM);
+                        wait_ms(10);
+                    }
+                    register_code(kc);
+                    numpad_down |= (1UL << ki);
+                    return false;
+                }
+            } else if (numpad_down & (1UL << ki)) {
+                unregister_code(numpad_keys[ki]);
+                numpad_down &= ~(1UL << ki);
+                return false;
+            }
+        }
     }
 
     if (!boot_armed) {
@@ -348,6 +431,7 @@ static uint16_t preview_timer  = 0;
 // pro Ebene und Taste: Modus (0 = Ebenenfarbe, 1 = eigene Farbe, 2 = aus), R, G, B
 typedef struct {
     uint8_t key[4][20][4];
+    uint8_t flags[4]; // flags[0] == 0xA5: Ebene 1 ist Ziffernblock (Magic, damit alte Daten "aus" bedeuten)
 } user_colors_t;
 _Static_assert(sizeof(user_colors_t) == EECONFIG_USER_DATA_SIZE, "EECONFIG_USER_DATA_SIZE passt nicht");
 static user_colors_t user_colors;
@@ -362,6 +446,17 @@ static void user_colors_load(void) {
     user_colors_loaded = true;
 }
 
+static bool numpad_on(void) {
+    user_colors_load();
+    return user_colors.flags[0] == 0xA5;
+}
+
+static void numpad_set(bool on) {
+    if (on == numpad_on()) return;
+    user_colors.flags[0] = on ? 0xA5 : 0;
+    eeconfig_update_user_datablock(&user_colors);
+}
+
 // ---- RAW-HID-Befehle vom MacropadTool (Byte 0 = Befehl) ----
 //   F0 l k        Vorschau: Taste k (0..19) der Ebene l blinkt 5 s
 //   F1            Vorschau beenden
@@ -369,10 +464,12 @@ static void user_colors_load(void) {
 //   F3 l k m r g b  Farbe einer Taste setzen (m = Modus, s.o.), noch nicht gespeichert
 //   F4            Farben dauerhaft speichern
 //   F5 l m r g b  alle 20 Tasten einer Ebene auf einmal setzen
+//   F7 a b c d t h  Musik-Modus: Pegel 0..255 der 4 Spalten, t=1 Beat, h = Farbton
+//   F8 m          m=1: Ebene 1 ist ein normaler Ziffernblock (gespeichert), m=0: F-Tasten
 //   F6 s          s=1: PC schlaeft/Bildschirm aus -> Licht aus, s=0: wieder wie vorher
 #define PREVIEW_MS 5000
 bool raw_hid_receive_mp(uint8_t *data, uint8_t length) {
-    if (length < 8 || data[0] < 0xF0 || data[0] > 0xF6) {
+    if (length < 8 || data[0] < 0xF0 || data[0] > 0xF8) {
         return false; // nicht unser Befehl: Framework kuemmert sich
     }
     user_colors_load();
@@ -405,6 +502,32 @@ bool raw_hid_receive_mp(uint8_t *data, uint8_t length) {
             break;
         case 0xF4:
             eeconfig_update_user_datablock(&user_colors);
+            break;
+        case 0xF8:
+            numpad_set(data[1] != 0);
+            break;
+        case 0xF7:
+            if (host_sleep || boot_armed) break;
+            for (uint8_t c = 0; c < 4; c++) {
+                music_level[c] = data[1 + c];
+                if (music_level[c] >= music_peak_now(c)) {
+                    music_peak[c]   = music_level[c];
+                    music_peak_t[c] = timer_read();
+                }
+            }
+            if (data[5]) { // Beat
+                music_beat_t    = timer_read();
+                music_beat_seen = true;
+            }
+            music_hue   = data[6];
+            music_timer = timer_read();
+            if (!music_active) {
+                music_active = true;
+                if (!rgb_matrix_is_enabled()) {
+                    rgb_matrix_enable_noeeprom();
+                    music_forced = true;
+                }
+            }
             break;
         case 0xF6:
             host_sleep_set(data[1] != 0);
@@ -493,7 +616,13 @@ bool rgb_matrix_indicators_user(void) {
                 g = layer_colors[layer][1];
                 b = layer_colors[layer][2];
                 int8_t ki = key_index_of(row, col);
-                if (ki >= 0) {
+                if (ki >= 0 && layer == L_NAV && numpad_on()) {
+                    // Ziffernblock aktiv: Ziffern gruen, Rechenzeichen/Enter/Ruecktaste weiss
+                    uint16_t nk = numpad_keys[ki];
+                    if (!(nk >= KC_P1 && nk <= KC_P0)) {
+                        r = g = b = 200;
+                    }
+                } else if (ki >= 0) {
                     uint8_t *uc = user_colors.key[layer][ki];
                     if (uc[0] == 1) {        // eigene Farbe
                         r = uc[1]; g = uc[2]; b = uc[3];
@@ -503,6 +632,52 @@ bool rgb_matrix_indicators_user(void) {
                 }
             }
             rgb_matrix_set_color(led, scale(r), scale(g), scale(b));
+        }
+    }
+    if (music_active && !boot_armed) {
+        // 5 Reihen x 4 Spalten als Pegel-Balken. Farbe: Verlauf ab music_hue
+        // (unten -> oben), Spitzen-Punkt weiss, beim Beat blitzt alles kurz auf.
+        uint8_t beat = music_beat_now();
+        for (uint8_t k = 0; k < 20; k++) {
+            uint8_t led = g_led_config.matrix_co[preview_pos[k][0]][preview_pos[k][1]];
+            if (led == NO_LED) continue;
+            uint8_t  col  = k % 4;
+            uint8_t  step = 4 - k / 4;                      // 0 = unterste Reihe
+            uint16_t base = (uint16_t)step * 51;            // 5 Stufen a 51
+            uint8_t  lvl  = music_level[col];
+            uint8_t  amount;
+            if (lvl >= base + 51) amount = 255;
+            else if (lvl <= base) amount = 0;
+            else amount = (uint16_t)(lvl - base) * 5;
+            uint8_t pk = music_peak_now(col);
+            bool is_peak = pk > 12 && pk > base && pk <= base + 51 && amount < 255;
+            RGB c;
+            if (is_peak) {
+                c.r = c.g = c.b = 255;                     // Spitzen-Punkt
+            } else if (amount) {
+                HSV h = {music_hue + step * 14, 255, amount};
+                c = hsv_to_rgb(h);
+                if (beat) {                                 // Beat: Richtung weiss aufhellen
+                    uint8_t w = beat / 3;
+                    c.r = c.r + (uint16_t)(255 - c.r) * w / 255;
+                    c.g = c.g + (uint16_t)(255 - c.g) * w / 255;
+                    c.b = c.b + (uint16_t)(255 - c.b) * w / 255;
+                }
+            } else {
+                // leere Felder: schwach in der Grundfarbe, pulsieren beim Beat
+                HSV h = {music_hue + 128, 255, 10 + beat / 5};
+                c = hsv_to_rgb(h);
+            }
+            rgb_matrix_set_color(led, scale(c.r), scale(c.g), scale(c.b));
+        }
+        // Ebenen-Reihe oben: pulsiert im Takt in der Grundfarbe
+        static const uint8_t top_pos[4][2] = {{2, 1}, {2, 2}, {3, 4}, {2, 4}};
+        for (uint8_t i = 0; i < 4; i++) {
+            uint8_t led = g_led_config.matrix_co[top_pos[i][0]][top_pos[i][1]];
+            if (led == NO_LED) continue;
+            HSV h = {music_hue + i * 20, 255, 20 + (uint16_t)beat * 235 / 255};
+            RGB c = hsv_to_rgb(h);
+            rgb_matrix_set_color(led, scale(c.r), scale(c.g), scale(c.b));
         }
     }
     if (preview_active && !boot_armed) {

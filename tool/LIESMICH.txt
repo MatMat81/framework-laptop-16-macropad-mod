@@ -24,6 +24,16 @@ Tray-Menü (Rechtsklick auf das Symbol)
 - Einstellungen exportieren / importieren : als .ini-Datei.
   Beim Import wird die alte Datei als MacropadTool.ini.bak gesichert.
 - Mit Windows starten       : legt eine Verknüpfung im Autostart an.
+- Ebene 1 als Ziffernblock (Numpad) : Ebene 1 (grün) sendet dann normale
+                               Ziffernblock-Tasten statt Strg+F13 usw.
+                               (⌫ / * - | 7 8 9 + | 4 5 6 + | 1 2 3 Enter |
+                               0 0 , Enter). Wird im Pad gespeichert und gilt
+                               auch ohne laufendes Tool. Braucht Firmware ab 05.12.2026.
+- Musik-Modus (Sound auf dem Pad) : zeigt den Ton, der gerade aus dem
+                               Standard-Lautsprecher kommt, als Pegel-Balken
+                               auf dem Pad (innen links/rechts, wandert nach
+                               außen). Auch per Taste: als Programm "@musik"
+                               eintragen. Braucht die Firmware ab 05.12.2026.
 - Pad-Licht aus bei Standby / Bildschirm aus : schaltet das Pad-Licht aus,
                                sobald Windows schläft oder der Bildschirm
                                ausgeht, und danach wieder an (braucht die
