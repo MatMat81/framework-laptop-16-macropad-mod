@@ -780,7 +780,12 @@ EndFunc
 Func _PadSleep($bSleep)
     If Not $g_bSleepOff Or Not $g_bHidEnabled Then Return
     $g_iPadWakeTry = 0
-    If _HidSend(0xF6, 1) Then $g_bPadAsleep = True
+    If _HidSend(0xF6, 1) Then
+        $g_bPadAsleep = True
+        _Log("Pad-Licht aus (Befehl gesendet)")
+    Else
+        _Log("Pad-Licht aus: Pad nicht erreichbar")
+    EndIf
 EndFunc
 
 ; nach dem Aufwachen ist das Pad evtl. noch nicht wieder da: einige Male versuchen
