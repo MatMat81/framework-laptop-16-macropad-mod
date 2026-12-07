@@ -19,6 +19,7 @@ jobs:
   tool:
     name: MacropadTool.exe (Windows, AutoIt, ohne UPX)
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -75,6 +76,7 @@ jobs:
   firmware:
     name: Macropad-Firmware (QMK, Framework v0.3.1)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,8 +95,8 @@ jobs:
 
       - name: Toolchain installieren
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
           python -m pip install --upgrade pip
           python -m pip install qmk
           python -m pip install -r qmk/requirements.txt
