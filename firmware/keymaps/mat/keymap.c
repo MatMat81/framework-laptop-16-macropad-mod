@@ -264,8 +264,29 @@ static void music_stop(void) {
     }
 }
 
+// ---- Licht-Modus (im MacropadTool einstellbar, Befehl F9, gespeichert) ----
+//   0 = Licht dauernd an
+//   1 = Licht geht nach x Sekunden ohne Tastendruck aus, Tasten funktionieren immer
+//   2 = Dunkel-Modus: wie 1, aber solange das Pad dunkel ist, weckt der erste
+//       Druck nur das Licht (Taste wird nicht gesendet). Ebenen-Tasten wechseln
+//       die Ebene und wecken das Licht; danach sind die Tasten aktiv.
+static bool     idle_dark = false;
+static uint32_t idle_timer = 0;
+static uint32_t idle_swallow = 0; // Tasten, deren Loslassen verschluckt wird
+static uint8_t  light_mode(void);
+static uint32_t light_timeout_ms(void);
+
+static void idle_activity(void) {
+    idle_dark  = false;
+    idle_timer = timer_read32();
+}
+
 void matrix_scan_user(void) {
     dim_scan();
+    if (light_mode() != 0 && !idle_dark && !boot_armed &&
+        timer_elapsed32(idle_timer) >= light_timeout_ms()) {
+        idle_dark = true;
+    }
     if (music_active && timer_elapsed(music_timer) >= MUSIC_TIMEOUT_MS) {
         music_stop();
     }
@@ -300,6 +321,23 @@ bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
 
     if (pressed && host_sleep) {
         host_sleep_set(false); // Tastendruck am Pad: Licht wieder wie vorher
+    }
+
+    // Licht-Modus: dunkles Pad zuerst wecken
+    {
+        uint8_t bit = k.row * MATRIX_COLS + k.col;
+        if (pressed) {
+            bool was_dark = idle_dark;
+            idle_activity();
+            if (was_dark && light_mode() == 2 && lights_logically_on() && !boot_armed &&
+                !IS_QK_TO(keycode) && bit < 32) {
+                idle_swallow |= (1UL << bit); // nur aufwecken, nichts senden
+                return false;
+            }
+        } else if (bit < 32 && (idle_swallow & (1UL << bit))) {
+            idle_swallow &= ~(1UL << bit);
+            return false;
+        }
     }
 
     if (keycode == BOOT_ARM) {
@@ -446,6 +484,19 @@ static void user_colors_load(void) {
     user_colors_loaded = true;
 }
 
+static uint8_t light_mode(void) {
+    user_colors_load();
+    uint8_t m = user_colors.flags[1];
+    return m <= 2 ? m : 0;
+}
+
+static uint32_t light_timeout_ms(void) {
+    user_colors_load();
+    uint8_t t = user_colors.flags[2]; // in 5-Sekunden-Schritten
+    if (t == 0 || t == 0xFF) t = 6;   // Standard 30 s
+    return (uint32_t)t * 5000;
+}
+
 static bool numpad_on(void) {
     user_colors_load();
     return user_colors.flags[0] == 0xA5;
@@ -465,14 +516,18 @@ static void numpad_set(bool on) {
 //   F4            Farben dauerhaft speichern
 //   F5 l m r g b  alle 20 Tasten einer Ebene auf einmal setzen
 //   F7 a b c d t h  Musik-Modus: Pegel 0..255 der 4 Spalten, t=1 Beat, h = Farbton
+//   F9 m t        Licht-Modus m (0 dauernd, 1 nach Zeit aus, 2 Dunkel-Modus), t = Zeit in 5-s-Schritten
 //   F8 m          m=1: Ebene 1 ist ein normaler Ziffernblock (gespeichert), m=0: F-Tasten
 //   F6 s          s=1: PC schlaeft/Bildschirm aus -> Licht aus, s=0: wieder wie vorher
 #define PREVIEW_MS 5000
 bool raw_hid_receive_mp(uint8_t *data, uint8_t length) {
-    if (length < 8 || data[0] < 0xF0 || data[0] > 0xF8) {
+    if (length < 8 || data[0] < 0xF0 || data[0] > 0xF9) {
         return false; // nicht unser Befehl: Framework kuemmert sich
     }
     user_colors_load();
+    if (data[0] == 0xF0 || data[0] == 0xF2 || data[0] == 0xF3 || data[0] == 0xF5) {
+        idle_activity(); // beim Einstellen im Tool soll das Pad sichtbar sein
+    }
     switch (data[0]) {
         case 0xF0:
             if (data[1] <= L_WIN && data[2] < 20) {
@@ -502,6 +557,14 @@ bool raw_hid_receive_mp(uint8_t *data, uint8_t length) {
             break;
         case 0xF4:
             eeconfig_update_user_datablock(&user_colors);
+            break;
+        case 0xF9:
+            if (data[1] <= 2) {
+                user_colors.flags[1] = data[1];
+                user_colors.flags[2] = data[2] ? data[2] : 6;
+                eeconfig_update_user_datablock(&user_colors);
+                idle_activity();
+            }
             break;
         case 0xF8:
             numpad_set(data[1] != 0);
@@ -562,6 +625,10 @@ bool rgb_matrix_indicators_user(void) {
     }
     if (preview_active && !boot_armed) {
         layer = preview_layer;
+    }
+    if (idle_dark && !boot_armed && !preview_active && !music_active) {
+        rgb_matrix_set_color_all(0, 0, 0); // Licht-Modus: Pad schlaeft
+        return false;
     }
 
     if (boot_armed) {

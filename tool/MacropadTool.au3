@@ -1,7 +1,7 @@
 ﻿#NoTrayIcon
 #Region ;**** Compiler-Optionen ****
 #AutoIt3Wrapper_Res_Description=MacropadTool - Programme und Fenster-Szenen per Framework Macropad
-#AutoIt3Wrapper_Res_Fileversion=1.7.0.0
+#AutoIt3Wrapper_Res_Fileversion=1.8.0.0
 #AutoIt3Wrapper_UseX64=y
 #AutoIt3Wrapper_Icon=MacropadTool.ico
 #EndRegion
@@ -12,8 +12,8 @@
 #pragma compile(UPX, false)
 #pragma compile(FileDescription, MacropadTool - Programme und Fenster-Szenen per Framework Macropad)
 #pragma compile(ProductName, MacropadTool)
-#pragma compile(ProductVersion, 1.7.0)
-#pragma compile(FileVersion, 1.7.0.0)
+#pragma compile(ProductVersion, 1.8.0)
+#pragma compile(FileVersion, 1.8.0.0)
 #pragma compile(LegalCopyright, Copyright 2026 MatMat81 - MIT License)
 
 ; SPDX-License-Identifier: MIT
@@ -65,7 +65,7 @@ If Not @AutoItX64 And Not @Compiled And @OSArch = "X64" Then
 EndIf
 
 ; Sprache der Oberfläche (de, en, es, it, fr)
-Global Const $g_sVersion = "1.7.0"
+Global Const $g_sVersion = "1.8.0"
 Global Const $g_aLangCodes[5] = ["en", "de", "es", "it", "fr"]
 Global Const $g_aLangNames[5] = ["English", "Deutsch", "Español", "Italiano", "Français"]
 Global $g_sLang = "de", $g_oTr = 0
@@ -208,6 +208,9 @@ Global Const $sTagAudioMeter = "GetPeakValue hresult(float*);GetMeteringChannelC
 ; Ebene 1 als normaler Ziffernblock (Firmware-Befehl F8, im Pad gespeichert)
 Global $g_bGridDirty = False
 Global $g_bNumpad = (IniRead($g_sIni, "Allgemein", "Ziffernblock", "0") = "1"), $g_bNumpadSync = True
+; Licht-Modus (Firmware-Befehl F9): 0 = dauernd, 1 = aus nach Zeit, 2 = Dunkel-Modus
+Global $g_iLightMode = Int(IniRead($g_sIni, "Allgemein", "LichtModus", "0"))
+Global $g_iLightSecs = Int(IniRead($g_sIni, "Allgemein", "LichtZeit", "30"))
 Global Const $g_aNumpadText[20] = ["⌫", "/", "*", "-", "7", "8", "9", "+", "4", "5", "6", "+", "1", "2", "3", "Enter", "0", "0", ",", "Enter"]
 Global $g_idTrayNumpad = TrayCreateItem(_T("Ebene 1 als Ziffernblock (Numpad)"))
 TrayItemSetOnEvent(-1, "_NumpadToggle")
@@ -1056,10 +1059,10 @@ Func _HidSend($b0, $b1 = 0, $b2 = 0, $b3 = 0, $b4 = 0, $b5 = 0, $b6 = 0)
     Local $t, $a
     For $iTry = 1 To 2
         If Not _HidOpen() Then Return False
-        If $g_bNumpadSync And $b0 <> 0xF8 Then
+        If $g_bNumpadSync And $b0 <> 0xF8 And $b0 <> 0xF9 Then
             $g_bNumpadSync = False
-            If _HidSend(0xF8, _IIf($g_bNumpad, 1, 0)) Then
-                _Log("Ziffernblock-Einstellung ans Pad übertragen: " & _IIf($g_bNumpad, "an", "aus"))
+            If _HidSend(0xF8, _IIf($g_bNumpad, 1, 0)) And _LightModeSend() Then
+                _Log("Ziffernblock und Licht-Modus ans Pad übertragen: " & _IIf($g_bNumpad, "an", "aus") & ", Modus " & $g_iLightMode & ", " & $g_iLightSecs & " s")
             Else
                 $g_bNumpadSync = True
             EndIf
@@ -1130,6 +1133,14 @@ Func _NumpadToggle()
     $g_bGridDirty = True
 EndFunc
 
+; Licht-Modus ans Pad (Zeit in 5-s-Schritten, 5 s .. 21 min)
+Func _LightModeSend()
+    Local $iSteps = Round($g_iLightSecs / 5)
+    If $iSteps < 1 Then $iSteps = 1
+    If $iSteps > 254 Then $iSteps = 254
+    Return _HidSend(0xF9, $g_iLightMode, $iSteps)
+EndFunc
+
 Func _LightSyncAll()
     For $l = 0 To 3
         For $k = 0 To 19
@@ -1138,6 +1149,7 @@ Func _LightSyncAll()
         Next
     Next
     If Not _HidSend(0xF4) Then Return False
+    If Not _LightModeSend() Then Return False
     Return _HidSend(0xF2, Int(IniRead($g_sIni, "Allgemein", "Helligkeit", "160")), 1)
 EndFunc
 
@@ -1262,13 +1274,23 @@ EndFunc
 
 ; Übersetzungstabelle: Deutsch (Original) | English | Español | Italiano | Français
 Func _LangTable()
-    Local $a[129][5], $i = 0
+    Local $a[138][5], $i = 0
     _LT($a, $i, "MacropadTool läuft bereits (siehe Infobereich der Taskleiste).", "MacropadTool is already running (see the taskbar notification area).", "MacropadTool ya se está ejecutando (ver el área de notificación).", "MacropadTool è già in esecuzione (vedi l'area di notifica).", "MacropadTool est déjà lancé (voir la zone de notification).")
     _LT($a, $i, "Tastenüberwachung aktiv", "Key monitoring active", "Supervisión de teclas activa", "Monitoraggio tasti attivo", "Surveillance des touches active")
     _LT($a, $i, "Einstellungen ...", "Settings ...", "Ajustes ...", "Impostazioni ...", "Paramètres ...")
     _LT($a, $i, "Alle Fenster auf Hauptbildschirm", "All windows to main screen", "Todas las ventanas a la pantalla principal", "Tutte le finestre sullo schermo principale", "Toutes les fenêtres sur l'écran principal")
     _LT($a, $i, "Einstellungen exportieren ...", "Export settings ...", "Exportar ajustes ...", "Esporta impostazioni ...", "Exporter les paramètres ...")
     _LT($a, $i, "Einstellungen importieren ...", "Import settings ...", "Importar ajustes ...", "Importa impostazioni ...", "Importer les paramètres ...")
+    _LT($a, $i, "Licht", "Light", "Luz", "Luce", "Lumière")
+    _LT($a, $i, "Immer an", "Always on", "Siempre encendida", "Sempre accesa", "Toujours allumée")
+    _LT($a, $i, "Aus nach Zeit", "Off after time", "Apagar tras un tiempo", "Spegni dopo un tempo", "Éteindre après un délai")
+    _LT($a, $i, "Dunkel-Modus (erst Ebene wählen)", "Dark mode (choose layer first)", "Modo oscuro (elegir capa primero)", "Modalità scura (prima scegli il livello)", "Mode sombre (choisir d'abord la couche)")
+    _LT($a, $i, "Immer an: Licht leuchtet dauernd.", "Always on: the light stays on.", "Siempre encendida: la luz no se apaga.", "Sempre accesa: la luce resta accesa.", "Toujours allumée : la lumière reste allumée.")
+    _LT($a, $i, "Aus nach Zeit: Licht geht nach der eingestellten Zeit ohne Tastendruck aus, Tasten funktionieren immer.", "Off after time: the light goes off after the set time without a key press; keys always work.", "Apagar tras un tiempo: la luz se apaga tras el tiempo indicado sin pulsar; las teclas siempre funcionan.", "Spegni dopo un tempo: la luce si spegne dopo il tempo impostato senza pressioni; i tasti funzionano sempre.", "Éteindre après un délai : la lumière s'éteint après le délai sans appui ; les touches fonctionnent toujours.")
+    _LT($a, $i, "Dunkel-Modus: Ist das Pad dunkel, weckt der erste Druck nur das Licht. Ebenen-Tasten wechseln die Ebene, danach sind die Tasten aktiv.", "Dark mode: while the pad is dark, the first press only wakes the light. Layer keys switch the layer; after that the keys are active.", "Modo oscuro: con el pad apagado, la primera pulsación solo enciende la luz. Las teclas de capa cambian la capa; después las teclas están activas.", "Modalità scura: a pad spento, la prima pressione accende solo la luce. I tasti livello cambiano livello; poi i tasti sono attivi.", "Mode sombre : pad éteint, le premier appui ne fait qu'allumer. Les touches de couche changent de couche ; ensuite les touches sont actives.")
+    _LT($a, $i, "nach", "after", "tras", "dopo", "après")
+    _LT($a, $i, "Sekunden", "seconds", "segundos", "secondi", "secondes")
+    _LT($a, $i, "Licht-Modus im Pad gespeichert.", "Light mode saved in the pad.", "Modo de luz guardado en el pad.", "Modalità luce salvata nel pad.", "Mode d'éclairage enregistré dans le pad.")
     _LT($a, $i, "Ebene 1 als Ziffernblock (Numpad)", "Layer 1 as number pad", "Capa 1 como teclado numérico", "Livello 1 come tastierino numerico", "Couche 1 en pavé numérique")
     _LT($a, $i, "Ziffernblock", "Number pad", "Teclado numérico", "Tastierino numerico", "Pavé numérique")
     _LT($a, $i, "Aktionen dieser Ebene sind aus. Umschalten im Tray-Menü.", "Actions on this layer are off. Switch in the tray menu.", "Las acciones de esta capa están desactivadas. Cambiar en el menú de bandeja.", "Le azioni di questo livello sono disattivate. Cambia nel menu tray.", "Les actions de cette couche sont désactivées. Basculer dans le menu de la barre.")
@@ -1659,6 +1681,17 @@ Func _SettingsGui()
     Local $idBrightVal = GUICtrlCreateLabel(Round($iBrightLast * 100 / 255) & " %", _Px($iRx + 380), _Px(584), _Px(50), _Px(22))
     Local $idSync = GUICtrlCreateButton(_T("Alles ans Pad senden"), _Px($iRx + 450), _Px(578), _Px(190), _Px(34))
     GUICtrlSetTip($idSync, _T("Alle Farben und die Helligkeit aus diesem Tool ins Pad schreiben (z.B. nach Import oder neuem Flashen)."))
+    GUICtrlCreateLabel(_T("Licht"), _Px($iRx), _Px(624), _Px(70), _Px(22))
+    Local $idLModeTxt[3] = [_T("Immer an"), _T("Aus nach Zeit"), _T("Dunkel-Modus (erst Ebene wählen)")]
+    Local $idLMode = GUICtrlCreateCombo("", _Px($iRx + 76), _Px(620), _Px(300), _Px(28), $CBS_DROPDOWNLIST)
+    GUICtrlSetData($idLMode, $idLModeTxt[0] & "|" & $idLModeTxt[1] & "|" & $idLModeTxt[2], $idLModeTxt[_IIf($g_iLightMode >= 0 And $g_iLightMode <= 2, $g_iLightMode, 0)])
+    GUICtrlSetTip($idLMode, _T("Immer an: Licht leuchtet dauernd.") & @CRLF & _
+            _T("Aus nach Zeit: Licht geht nach der eingestellten Zeit ohne Tastendruck aus, Tasten funktionieren immer.") & @CRLF & _
+            _T("Dunkel-Modus: Ist das Pad dunkel, weckt der erste Druck nur das Licht. Ebenen-Tasten wechseln die Ebene, danach sind die Tasten aktiv."))
+    GUICtrlCreateLabel(_T("nach"), _Px($iRx + 386), _Px(624), _Px(40), _Px(22), $SS_RIGHT)
+    Local $idLSecs = GUICtrlCreateInput($g_iLightSecs, _Px($iRx + 432), _Px(620), _Px(60), _Px(28), $ES_NUMBER)
+    GUICtrlCreateLabel(_T("Sekunden"), _Px($iRx + 498), _Px(624), _Px(140), _Px(22))
+    If $g_iLightMode = 0 Then GUICtrlSetState($idLSecs, $GUI_DISABLE)
 
     ; ---- Tastentest unter dem Raster ----
     Local $idTestMode = GUICtrlCreateCheckbox(_T("Tastentest: Tasten nur anzeigen, nichts ausführen"), _Px(24), _Px(500), _Px(350), _Px(24))
@@ -1823,6 +1856,28 @@ Func _SettingsGui()
                 If $iNewLang >= 0 And $g_aLangCodes[$iNewLang] <> $g_sLang Then
                     _SaveCurrent($iLayer, $iKey, $idName, $aAct)
                     _LangSwitch($g_aLangCodes[$iNewLang], True)
+                EndIf
+            Case $idLMode, $idLSecs
+                Local $iNewMode = 0
+                For $iM = 0 To 2
+                    If GUICtrlRead($idLMode) = $idLModeTxt[$iM] Then $iNewMode = $iM
+                Next
+                Local $iNewSecs = Int(GUICtrlRead($idLSecs))
+                If $iNewSecs < 5 Then $iNewSecs = 5
+                If $iNewSecs > 1270 Then $iNewSecs = 1270
+                GUICtrlSetData($idLSecs, $iNewSecs)
+                GUICtrlSetState($idLSecs, _IIf($iNewMode = 0, $GUI_DISABLE, $GUI_ENABLE))
+                If $iNewMode <> $g_iLightMode Or $iNewSecs <> $g_iLightSecs Then
+                    $g_iLightMode = $iNewMode
+                    $g_iLightSecs = $iNewSecs
+                    IniWrite($g_sIni, "Allgemein", "LichtModus", $g_iLightMode)
+                    IniWrite($g_sIni, "Allgemein", "LichtZeit", $g_iLightSecs)
+                    If _LightModeSend() Then
+                        GUICtrlSetData($idInfo, _T("Licht-Modus im Pad gespeichert."))
+                    Else
+                        $g_bNumpadSync = True
+                        GUICtrlSetData($idInfo, _T("Gespeichert, aber das Pad ist nicht erreichbar. Wird beim nächsten Verbinden übertragen."))
+                    EndIf
                 EndIf
             Case $idHidOn
                 $g_bHidEnabled = (BitAND(GUICtrlRead($idHidOn), $GUI_CHECKED) = $GUI_CHECKED)

@@ -25,9 +25,14 @@ Kein Löten, keine Hardware-Änderung: nur Firmware und Software.
   das Pad nach einem Ebenenwechsel 10 Sekunden auf.
 - Flash-Modus nur mit Bestätigung (siehe unten), damit er nicht aus Versehen ausgelöst wird.
 - Windows-Standby oder Bildschirm aus: Das Pad-Licht geht aus.
+- **Licht-Modus** (im MacropadTool unter „Licht“, wird im Pad gespeichert und gilt auch ohne Tool):
+  - *Immer an*: wie gewohnt.
+  - *Aus nach Zeit*: Das Pad geht nach X Sekunden ohne Tastendruck aus; jeder Druck macht es wieder an, die Taste wirkt trotzdem.
+  - *Dunkel-Modus*: geht ebenfalls nach X Sekunden aus. Im Dunkeln weckt der erste Druck nur das Licht und die Taste wirkt **nicht**.
+    Ausnahme: Die Ebenentasten (oberste Reihe) wechseln sofort die Ebene. So sieht man erst die Ebene und drückt dann die richtige Taste.
 - Optional: Ebene 1 als normaler Ziffernblock (im MacropadTool umschaltbar, schaltet NumLock bei Bedarf selbst ein).
 - RAW-HID-Befehle, damit das MacropadTool einzelne Tasten färben, blinken lassen, die Helligkeit setzen
-  und den Musik-Modus anzeigen kann.
+  den Musik-Modus anzeigen und den Licht-Modus setzen kann (Liste: [docs/raw-hid.md](docs/raw-hid.md)).
 
 **Firmware (Keymap `mat_standard`)** – ältere Variante mit Ziffernblock, Navigation,
 Dokument- und Windows-Funktionen direkt auf den Tasten, ohne F13–F24.
@@ -54,7 +59,7 @@ Dokument- und Windows-Funktionen direkt auf den Tasten, ohne F13–F24.
 | `firmware/keymaps/mat_standard/` | ältere Keymap mit Ziffernblock/Navigation |
 | `firmware/bin/` | fertig gebaute Firmware (`framework_macropad_mat.uf2`, `framework_macropad_mat_standard.uf2`) |
 | `tool/` | MacropadTool: `MacropadTool.au3`, Icons, `hidapi.dll` (64 Bit), `hidapi_x86.dll` (32 Bit) |
-| `docs/` | Tastenbelegung und ein Tastentest im Browser (`tastentest.html`) |
+| `docs/` | Tastenbelegung, RAW-HID-Befehle und ein Tastentest im Browser (`tastentest.html`) |
 | `.github/workflows/build.yml` | baut `MacropadTool.exe` und die Firmware automatisch auf GitHub |
 
 Die fertige **MacropadTool.exe** liegt bei den [Releases](../../releases) (zusammen mit den Firmware-Dateien).

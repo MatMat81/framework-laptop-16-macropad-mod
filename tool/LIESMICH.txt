@@ -34,6 +34,18 @@ Tray-Menü (Rechtsklick auf das Symbol)
                                auf dem Pad (innen links/rechts, wandert nach
                                außen). Auch per Taste: als Programm "@musik"
                                eintragen. Braucht die Firmware ab 05.12.2026.
+- Licht (Einstellungen, unten rechts) : wann das Pad leuchtet.
+                               Immer an = wie bisher.
+                               Aus nach Zeit = geht nach X Sekunden ohne
+                               Tastendruck aus, jeder Tastendruck macht es
+                               wieder an (die Taste wirkt trotzdem).
+                               Dunkel-Modus = geht ebenfalls nach X Sekunden
+                               aus; im Dunkeln weckt der erste Druck nur das
+                               Licht, die Taste wirkt NICHT. Ausnahme: die
+                               Ebenen-Tasten (obere Reihe) wechseln sofort die
+                               Ebene. So sieht man erst die Ebene und drückt
+                               dann die richtige Taste. Wird im Pad gespeichert,
+                               gilt auch ohne Tool. Braucht Firmware ab 07.12.2026.
 - Pad-Licht aus bei Standby / Bildschirm aus : schaltet das Pad-Licht aus,
                                sobald Windows schläft oder der Bildschirm
                                ausgeht, und danach wieder an (braucht die

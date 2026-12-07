@@ -23,8 +23,13 @@ No soldering, no hardware changes: firmware and software only.
 - Double-tap the active layer key to turn the lights off/on. While off, the pad lights up for 10 s after a layer change.
 - Bootloader mode requires a confirmation (see below) so it can't be triggered by accident.
 - Windows sleep or display off turns the pad lights off.
+- **Light mode** (MacropadTool, "Licht" setting; stored on the pad, works without the tool):
+  - *Always on*: as before.
+  - *Off after time*: lights go off after X seconds without a key press; any press turns them on and the key still works.
+  - *Dark mode*: also goes off after X seconds. In the dark the first press only wakes the lights and the key does **not** act.
+    Exception: the layer keys (top row) switch layers immediately, so you see the layer first and then press the right key.
 - Optional: layer 1 as a regular numpad (toggled in MacropadTool, turns NumLock on when needed).
-- RAW HID commands so MacropadTool can color single keys, blink them, set the brightness and drive the music mode.
+- RAW HID commands so MacropadTool can color single keys, blink them, set the brightness, drive the music mode and set the light mode (list: [docs/raw-hid.md](docs/raw-hid.md)).
 
 **Firmware (keymap `mat_standard`)** – older variant with numpad, navigation, document and Windows functions directly on the keys.
 
@@ -49,7 +54,7 @@ No soldering, no hardware changes: firmware and software only.
 | `firmware/keymaps/mat_standard/` | older numpad/navigation keymap |
 | `firmware/bin/` | prebuilt firmware (`.uf2`) |
 | `tool/` | MacropadTool: `MacropadTool.au3`, icons, `hidapi.dll` (64-bit), `hidapi_x86.dll` (32-bit) |
-| `docs/` | key map table and a browser key test (`tastentest.html`) |
+| `docs/` | key map table, RAW HID commands and a browser key test (`tastentest.html`) |
 | `.github/workflows/build.yml` | builds `MacropadTool.exe` and the firmware on GitHub Actions |
 
 The ready-made **MacropadTool.exe** is attached to the [releases](../../releases), together with the firmware files.
