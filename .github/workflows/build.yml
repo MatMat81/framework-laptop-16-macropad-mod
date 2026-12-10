@@ -72,6 +72,7 @@ jobs:
           name: MacropadTool
           path: dist/MacropadTool
           if-no-files-found: error
+          retention-days: 7
 
   firmware:
     name: Macropad-Firmware (QMK, Framework v0.3.1)
@@ -122,6 +123,7 @@ jobs:
           name: firmware
           path: out/*.uf2
           if-no-files-found: error
+          retention-days: 7
 
   release:
     name: Release
